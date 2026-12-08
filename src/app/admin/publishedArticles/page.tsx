@@ -395,6 +395,7 @@ export default function PublishedArticlesPage() {
     setError("");
     setSuccess("");
     setDetailsOpen(false);
+    const figures = parseFigures(sub.productionFigures);
     const savedBody = sub.productionBody?.trim()
       ? sub.productionBody
       : emptyForm().body;
@@ -425,7 +426,7 @@ export default function PublishedArticlesPage() {
       isFeatured: true,
       logoUrl: sub.journal.coverImageUrl || "",
       body: savedBody,
-      figures: parseFigures(sub.productionFigures),
+      figures,
       pdfUrl: "",
       supplementary: parseSupplementaryFiles(sub.supplementaryFiles),
     });
@@ -1401,7 +1402,7 @@ export default function PublishedArticlesPage() {
                             setForm((f) => ({
                               ...f,
                               body: result.body,
-                              figures: result.figures,
+                              figures: [],
                             }))
                           }
                         />
@@ -1422,6 +1423,52 @@ export default function PublishedArticlesPage() {
                               ...f,
                               figures: [...f.figures, figure],
                             }))
+                          }
+                          onFigureRemoved={(url) =>
+                            setForm((f) => ({
+                              ...f,
+                              figures: f.figures.filter((fig) => fig.url !== url),
+                            }))
+                          }
+                          onFigureReplaced={(previousUrl, replacement) =>
+                            setForm((f) => {
+                              if (previousUrl) {
+                                return {
+                                  ...f,
+                                  figures: f.figures.map((fig) =>
+                                    fig.url === previousUrl
+                                      ? {
+                                          ...replacement,
+                                          id: fig.id,
+                                          caption:
+                                            fig.caption || replacement.caption,
+                                        }
+                                      : fig,
+                                  ),
+                                };
+                              }
+                              const slotCaption = replacement.caption.trim();
+                              const idx = f.figures.findIndex(
+                                (fig) =>
+                                  fig.caption.trim() === slotCaption ||
+                                  (slotCaption &&
+                                    slotCaption.startsWith(fig.caption.trim())),
+                              );
+                              if (idx >= 0) {
+                                const next = [...f.figures];
+                                next[idx] = {
+                                  ...replacement,
+                                  id: next[idx].id,
+                                  caption:
+                                    next[idx].caption || replacement.caption,
+                                };
+                                return { ...f, figures: next };
+                              }
+                              return {
+                                ...f,
+                                figures: [...f.figures, replacement],
+                              };
+                            })
                           }
                         />
                       </div>

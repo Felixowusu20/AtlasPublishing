@@ -208,8 +208,16 @@ export function sanitizeManuscriptHtml(html: string): string {
   return s.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function looksLikeFigureCaption(text: string): RegExpMatchArray | null {
+  return text.match(/^fig(?:ure)?\.?\s*(\d+)\s*[:.—–-]\s*(.+)$/i);
+}
+
+function looksLikeTableCaption(text: string): RegExpMatchArray | null {
+  return text.match(/^table(?:\s+(\d+))?\.?\s*[:.—–-]\s*(.+)$/i);
+}
+
 function isTableCaptionText(html: string): boolean {
-  return /^table(?:\s+\d+)?(?:[.:]|\s|$)/i.test(htmlToPlainText(html));
+  return Boolean(looksLikeTableCaption(htmlToPlainText(html)));
 }
 
 /** Keep table + caption together at full article width, caption above the grid. */
@@ -402,12 +410,101 @@ function looksLikeWorkflow(text: string): boolean {
   );
 }
 
-function looksLikeFigureCaption(text: string): RegExpMatchArray | null {
-  return text.match(/^fig(?:ure)?\.?\s*(\d+)\s*[:.—–-]\s*(.+)$/i);
+type FigureImportMode = "embed" | "import-placeholders";
+
+function figureCaptionFromParts(
+  capInner: string,
+  embedImg: string | null,
+): string | null {
+  const capText = htmlToPlainText(capInner);
+  const fig = looksLikeFigureCaption(capText);
+  if (!fig && !/^fig(?:ure)?\s*\d+/i.test(capText)) return null;
+  const figcaption = fig
+    ? `Figure ${fig[1]}. ${escapeHtml(fig[2].trim())}`
+    : capInner.trim();
+  if (embedImg) {
+    return `<figure class="figure-full">${embedImg}<figcaption>${figcaption}</figcaption></figure>`;
+  }
+  return `<figure class="figure-full"><figcaption>${figcaption}</figcaption></figure>`;
 }
 
-function looksLikeTableCaption(text: string): RegExpMatchArray | null {
-  return text.match(/^table(?:\s+(\d+))?\.?\s*[:.—–-]\s*(.+)$/i);
+/** Word puts the image in one paragraph and the caption in the next. */
+function bindFigureImages(html: string): string {
+  return html.replace(
+    /<p\b([^>]*)>([\s\S]*?)<\/p>\s*<(p|h[1-4])\b([^>]*)>([\s\S]*?)<\/\3>/gi,
+    (
+      full,
+      _pAttrs: string,
+      pInner: string,
+      _capTag: string,
+      _capAttrs: string,
+      capInner: string,
+      offset: number,
+    ) => {
+      if (!/<img\b/i.test(pInner)) return full;
+      if (isInsideTable(html, offset)) return full;
+      const imgTag = pInner.match(/<img\b[^>]*>/i)?.[0] ?? "";
+      const next = figureCaptionFromParts(capInner, imgTag || null);
+      return next ?? full;
+    },
+  );
+}
+
+/** Same layout as bindFigureImages but drops binary images — upload happens in the editor. */
+function bindFigurePlaceholders(html: string): string {
+  return html.replace(
+    /<p\b([^>]*)>([\s\S]*?)<\/p>\s*<(p|h[1-4])\b([^>]*)>([\s\S]*?)<\/\3>/gi,
+    (
+      full,
+      _pAttrs: string,
+      pInner: string,
+      _capTag: string,
+      _capAttrs: string,
+      capInner: string,
+      offset: number,
+    ) => {
+      if (!/<img\b/i.test(pInner)) return full;
+      if (isInsideTable(html, offset)) return full;
+      const next = figureCaptionFromParts(capInner, null);
+      return next ?? full;
+    },
+  );
+}
+
+function stripImportedDocxImages(html: string): string {
+  let s = html.replace(
+    /<p\b[^>]*>\s*<img\b[^>]*>\s*<\/p>/gi,
+    "",
+  );
+  s = s.replace(
+    /<figure\b([^>]*)>([\s\S]*?)<\/figure>/gi,
+    (full, attrs: string, inner: string) => {
+      if (!/<img\b/i.test(inner)) return full;
+      const cap =
+        inner.match(/<figcaption\b[^>]*>[\s\S]*?<\/figcaption>/i)?.[0] ?? "";
+      if (cap) return `<figure class="figure-full">${cap}</figure>`;
+      if (/\btable-full\b/i.test(attrs) || /<table\b/i.test(inner)) return full;
+      return "";
+    },
+  );
+  return s.replace(/<img\b[^>]*>/gi, "");
+}
+
+function orphanImageParagraphs(html: string): string {
+  return html.replace(
+    /<p\b([^>]*)>([\s\S]*?)<\/p>/gi,
+    (full, attrs: string, inner: string, offset: number) => {
+      if (!/<img\b/i.test(inner)) return full;
+      if (isInsideTable(html, offset)) return full;
+      const imgTag = inner.match(/<img\b[^>]*>/i)?.[0] ?? "";
+      if (!imgTag) return full;
+      const alt = inner.match(/\balt=(["'])([^"']*)\1/i)?.[2]?.trim();
+      const cap = alt
+        ? `<figcaption>${escapeHtml(alt)}</figcaption>`
+        : "";
+      return `<figure class="figure-full">${imgTag}${cap}</figure>`;
+    },
+  );
 }
 
 /** Drop markdown leftovers, ChatGPT links, empty hashes, and placeholder figures. */
@@ -419,8 +516,18 @@ function isInsideTable(html: string, index: number): boolean {
   return opens > closes;
 }
 
-function cleanManuscriptArtifacts(html: string): string {
-  let s = html;
+function cleanManuscriptArtifacts(
+  html: string,
+  figureMode: FigureImportMode = "embed",
+): string {
+  let s =
+    figureMode === "import-placeholders"
+      ? stripImportedDocxImages(bindFigurePlaceholders(html))
+      : (() => {
+          let out = bindFigureImages(html);
+          out = orphanImageParagraphs(out);
+          return out;
+        })();
 
   s = s.replace(/\[\]\(https?:\/\/[^)]+\)/gi, "");
   s = s.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (full, attrs: string, inner: string) => {
@@ -444,6 +551,7 @@ function cleanManuscriptArtifacts(html: string): string {
 
   s = s.replace(/<(p|h[1-4])\b([^>]*)>([\s\S]*?)<\/\1>/gi, (full, tag: string, attrs: string, inner: string, offset: number) => {
     if (isInsideTable(s, offset)) return full;
+    if (/<img\b/i.test(inner)) return full;
     const text = htmlToPlainText(inner);
     if (isJunkBlockText(text)) return "";
     const fig = looksLikeFigureCaption(text);
@@ -474,18 +582,48 @@ function cleanManuscriptArtifacts(html: string): string {
   return s.trim();
 }
 
-function finishManuscriptHtml(html: string): string {
+function finishManuscriptHtml(
+  html: string,
+  figureMode: FigureImportMode = "embed",
+): string {
   return beautifyReferences(
     wrapReferencesSection(
       stripUncustomizedTextColors(
         normalizeHeadingColors(
           demoteOversizedHeadings(
-            promoteSectionHeadings(cleanManuscriptArtifacts(html)),
+            promoteSectionHeadings(cleanManuscriptArtifacts(html, figureMode)),
           ),
         ),
       ),
     ),
   );
+}
+
+function sliceBodyFromIntroduction(
+  html: string,
+  figureMode: FigureImportMode,
+): { body: string; trimmedFrontMatter: boolean } {
+  const re = /<(h[1-3]|p)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html))) {
+    if (isInsideTable(html, match.index)) continue;
+    const text = htmlToPlainText(match[3]);
+    if (!BODY_HEADING.test(text)) continue;
+    if (match.index <= 0) {
+      return {
+        body: finishManuscriptHtml(html.trim(), figureMode),
+        trimmedFrontMatter: false,
+      };
+    }
+    return {
+      body: finishManuscriptHtml(html.slice(match.index).trim(), figureMode),
+      trimmedFrontMatter: true,
+    };
+  }
+  return {
+    body: finishManuscriptHtml(html.trim(), figureMode),
+    trimmedFrontMatter: false,
+  };
 }
 
 const REFERENCES_HEADING =
@@ -539,27 +677,15 @@ export function sliceHtmlFromIntroduction(html: string): {
   body: string;
   trimmedFrontMatter: boolean;
 } {
-  const re = /<(h[1-3]|p)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(html))) {
-    if (isInsideTable(html, match.index)) continue;
-    const text = htmlToPlainText(match[3]);
-    if (!BODY_HEADING.test(text)) continue;
-    if (match.index <= 0) {
-      return {
-        body: finishManuscriptHtml(html.trim()),
-        trimmedFrontMatter: false,
-      };
-    }
-    return {
-      body: finishManuscriptHtml(html.slice(match.index).trim()),
-      trimmedFrontMatter: true,
-    };
-  }
-  return {
-    body: finishManuscriptHtml(html.trim()),
-    trimmedFrontMatter: false,
-  };
+  return sliceBodyFromIntroduction(html, "embed");
+}
+
+/** Word/.docx import: captions and tables only — you upload images in the editor. */
+export function sliceImportedDocxBody(html: string): {
+  body: string;
+  trimmedFrontMatter: boolean;
+} {
+  return sliceBodyFromIntroduction(html, "import-placeholders");
 }
 
 function inlineMarkdownToHtml(text: string): string {
@@ -707,6 +833,63 @@ export function legacyMarkdownToHtml(markdown: string): string {
   }
 
   return out.join("");
+}
+
+export type FigureLibraryEntry = {
+  url: string;
+  caption?: string;
+};
+
+function parseFigureNumber(text: string): number | null {
+  const match = text.match(/figure\s*(\d+)/i);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Caption-only figure slots in the body get the image URL from the grabbed
+ * figure library (Word import / productionFigures). No empty “upload” slot
+ * when the file already supplied an image.
+ */
+export function hydrateBodyFiguresFromLibrary(
+  body: string,
+  library: FigureLibraryEntry[],
+): string {
+  if (!body.trim() || !library.length) return body;
+  const pool = library.filter((entry) => Boolean(entry.url?.trim()));
+  if (!pool.length) return body;
+
+  const usedUrls = new Set<string>();
+  const takeByNumber = (n: number | null): FigureLibraryEntry | undefined => {
+    if (n != null) {
+      const hit = pool.find(
+        (entry) =>
+          !usedUrls.has(entry.url) &&
+          parseFigureNumber(entry.caption ?? "") === n,
+      );
+      if (hit) return hit;
+    }
+    return pool.find((entry) => !usedUrls.has(entry.url));
+  };
+
+  return body.replace(
+    /<figure\b([^>]*)>([\s\S]*?)<\/figure>/gi,
+    (full, attrs: string, inner: string) => {
+      if (/<img\b/i.test(inner)) return full;
+      if (/\btable-full\b/i.test(attrs) || /<table\b/i.test(inner)) {
+        return full;
+      }
+      const capHtml =
+        inner.match(/<figcaption\b[^>]*>[\s\S]*?<\/figcaption>/i)?.[0] ?? "";
+      const capText = htmlToPlainText(capHtml || inner);
+      const entry = takeByNumber(parseFigureNumber(capText));
+      if (!entry) return full;
+      usedUrls.add(entry.url);
+      const figcaption =
+        capHtml ||
+        `<figcaption>${escapeHtml(entry.caption?.trim() || capText || "Figure")}</figcaption>`;
+      return `<figure class="figure-full"><img src="${escapeAttr(entry.url)}" alt="" />${figcaption}</figure>`;
+    },
+  );
 }
 
 export function ensureManuscriptHtml(value: string): string {

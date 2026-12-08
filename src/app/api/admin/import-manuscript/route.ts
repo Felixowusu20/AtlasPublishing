@@ -1,13 +1,12 @@
 import mammoth from "mammoth";
 import { jsonError, jsonOk, unauthorized } from "@/lib/api";
 import { requireAdmin } from "@/lib/session";
-import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
   extractGoogleDocId,
   googleDocExportUrl,
   htmlToPlainText,
   sanitizeManuscriptHtml,
-  sliceHtmlFromIntroduction,
+  sliceImportedDocxBody,
 } from "@/lib/import-manuscript";
 
 export const runtime = "nodejs";
@@ -17,14 +16,6 @@ const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_MB = Math.round(MAX_BYTES / (1024 * 1024));
 
 async function docxToManuscript(buffer: Buffer) {
-  const figures: Array<{
-    id: string;
-    url: string;
-    filename: string;
-    caption: string;
-  }> = [];
-  let imageIndex = 0;
-
   const converted = await mammoth.convertToHtml(
     { buffer },
     {
@@ -34,42 +25,26 @@ async function docxToManuscript(buffer: Buffer) {
         "u => u",
         "strike => s",
         "comment-reference => ",
+        "p[style-name='Table Caption'] => p.table-caption:fresh",
+        "p[style-name='Caption'] => p.figure-caption:fresh",
       ],
       convertImage: mammoth.images.imgElement(async (image) => {
-        const bytes = await image.read();
-        const ext =
-          (image.contentType.split("/")[1] || "png").replace("jpeg", "jpg") ||
-          "png";
-        imageIndex += 1;
-        const filename = `import-${Date.now().toString(36)}-${imageIndex}.${ext}`;
-        const uploaded = await uploadToCloudinary(Buffer.from(bytes), {
-          folder: "nahda/article-figures",
-          resourceType: "image",
-          filename,
-        });
-        const id = `fig-${Date.now().toString(36)}-${imageIndex}`;
-        const caption = `Figure ${imageIndex}`;
-        figures.push({
-          id,
-          url: uploaded.url,
-          filename,
-          caption,
-        });
-        return { src: uploaded.url };
+        await image.read();
+        return { src: "data:," };
       }),
     },
   );
 
   const html = sanitizeManuscriptHtml(converted.value || "");
-  const sliced = sliceHtmlFromIntroduction(html);
-  const warnings = converted.messages
-    .map((m) => m.message)
-    .filter(Boolean)
-    .slice(0, 8);
+  const sliced = sliceImportedDocxBody(html);
+  const warnings = [
+    ...converted.messages.map((m) => m.message).filter(Boolean),
+    "Figures are caption placeholders only. Click each slot in the editor to upload the image.",
+  ].slice(0, 8);
 
   return {
     body: sliced.body,
-    figures,
+    figures: [],
     trimmedFrontMatter: sliced.trimmedFrontMatter,
     warnings,
   };

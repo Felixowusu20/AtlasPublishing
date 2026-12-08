@@ -119,8 +119,9 @@ export function ManuscriptImportPanel({
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
         The journal template already holds the title, authors, ORCID, affiliations,
-        abstract, and keywords for this journal. Import a Word or Google Doc to fill
-        the paper body, then bold, color, and tidy the text yourself.
+        abstract, and keywords for this journal.         Import a Word or Google Doc for the text, tables, and figure
+        captions. Images stay as placeholders — click each figure in the
+        editor to upload the picture (no duplicate auto-import).
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

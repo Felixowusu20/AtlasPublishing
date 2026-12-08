@@ -24,6 +24,21 @@ import {
   htmlToPlainText,
   sanitizeManuscriptHtml,
 } from "@/lib/import-manuscript";
+import {
+  clearFigureSelection,
+  deleteFigureImageOrBlock,
+  downloadFigureImage,
+  figureNeedsLocalUpload,
+  focusFigureCaption,
+  isLocalImageFile,
+  LOCAL_IMAGE_ACCEPT,
+  overwriteFigureImage,
+  readFigureCaptionPlain,
+  readFigureImageUrl,
+  selectResizableFigure,
+  setFigureWidthPct,
+  shouldSelectFigureToolbar,
+} from "@/lib/nahda-figure-chrome";
 import { layoutTableFigures } from "@/lib/nahda-table-orient";
 import {
   FONT_SIZE_SUGGESTIONS,
@@ -230,62 +245,6 @@ function closestFigure(node: Node | null, root: HTMLElement): HTMLElement | null
 const FIGURE_HANDLES = ["nw", "ne", "sw", "se", "e", "w"] as const;
 type FigureHandle = (typeof FIGURE_HANDLES)[number];
 
-function clearFigureSelection(root: HTMLElement | null) {
-  root
-    ?.querySelectorAll("figure.nahda-fig-selected")
-    .forEach((fig) => {
-      fig.classList.remove("nahda-fig-selected");
-      fig.querySelectorAll(".nahda-fig-chrome").forEach((n) => n.remove());
-    });
-}
-
-function selectFigure(figure: HTMLElement, root: HTMLElement) {
-  clearFigureSelection(root);
-  figure.classList.add("nahda-fig-selected");
-  if (figure.querySelector(":scope > .nahda-fig-chrome")) return;
-
-  const chrome = document.createElement("div");
-  chrome.className = "nahda-fig-chrome";
-  chrome.contentEditable = "false";
-  chrome.setAttribute("data-nahda-ui", "1");
-
-  const bar = document.createElement("div");
-  bar.className = "nahda-fig-toolbar";
-  bar.innerHTML =
-    '<button type="button" data-fig-action="replace">Replace</button>' +
-    '<button type="button" data-fig-action="full">Full / column</button>' +
-    '<span className="hint">Drag corners to stretch</span>';
-  // fix: use text in span properly without className attribute in HTML
-  bar.innerHTML =
-    '<button type="button" data-fig-action="replace">Replace image</button>' +
-    '<button type="button" data-fig-action="full">Full / column</button>' +
-    '<button type="button" data-fig-action="supplementary">Supplementary</button>' +
-    '<span data-fig-hint="1">Drag corners to stretch</span>';
-  chrome.appendChild(bar);
-
-  for (const pos of FIGURE_HANDLES) {
-    const handle = document.createElement("span");
-    handle.className = `nahda-fig-handle nahda-fig-handle-${pos}`;
-    handle.dataset.handle = pos;
-    chrome.appendChild(handle);
-  }
-  figure.appendChild(chrome);
-}
-
-function setFigureWidthPct(figure: HTMLElement, pct: number) {
-  const clamped = Math.min(100, Math.max(18, Math.round(pct)));
-  figure.style.width = `${clamped}%`;
-  figure.style.maxWidth = "100%";
-  figure.style.marginInline = clamped >= 96 ? "0" : "auto";
-  figure.classList.toggle("figure-full", clamped >= 96);
-  const img = figure.querySelector(":scope > img");
-  if (img instanceof HTMLImageElement) {
-    img.style.width = "100%";
-    img.style.height = "auto";
-    img.style.maxWidth = "100%";
-  }
-}
-
 function insertFragmentAtRange(html: string, range: Range) {
   range.deleteContents();
   const frag = range.createContextualFragment(html);
@@ -298,44 +257,6 @@ function insertFragmentAtRange(html: string, range: Range) {
   const sel = window.getSelection();
   sel?.removeAllRanges();
   sel?.addRange(after);
-}
-
-function applyImagesToFigure(
-  figure: HTMLElement,
-  images: Array<{ url: string; caption: string }>,
-  fullWidth: boolean,
-) {
-  const first = images[0];
-  if (!first) return;
-
-  figure.querySelectorAll(":scope > img").forEach((img) => img.remove());
-
-  const existingCap = figure.querySelector("figcaption");
-  const captionText =
-    existingCap?.textContent?.trim() || first.caption || "Figure";
-  const useFull = fullWidth || figure.classList.contains("figure-full");
-
-  const img = document.createElement("img");
-  img.src = first.url;
-  img.alt = captionText;
-  if (existingCap) figure.insertBefore(img, existingCap);
-  else {
-    figure.appendChild(img);
-    const cap = document.createElement("figcaption");
-    cap.textContent = captionText;
-    figure.appendChild(cap);
-  }
-  figure.classList.toggle("figure-full", useFull);
-
-  let last: Element = figure;
-  for (const extra of images.slice(1)) {
-    const tmp = document.createElement("div");
-    tmp.innerHTML = figureHtml(extra.caption, extra.url, useFull);
-    const next = tmp.firstElementChild;
-    if (!next) continue;
-    last.after(next);
-    last = next;
-  }
 }
 
 /**
@@ -421,6 +342,35 @@ export function ManuscriptEditor({
     });
     lastEmitted.current = html;
   }, [value, onChange]);
+
+  useEffect(() => {
+    function onFigurePointerDown(e: PointerEvent) {
+      if (uploading) return;
+      const root = editorRef.current;
+      if (!root) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement) || !root.contains(target)) return;
+      if (target.closest("figcaption, .nahda-fig-chrome, .nahda-fig-handle")) {
+        return;
+      }
+      const fig = target.closest("figure");
+      if (!(fig instanceof HTMLElement) || !isEditableFigure(fig)) return;
+      if (!figureNeedsLocalUpload(fig)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      targetFigureRef.current = fig;
+      const input = fileInputRef.current;
+      if (input) {
+        input.multiple = false;
+        input.value = "";
+        input.click();
+      }
+    }
+
+    document.addEventListener("pointerdown", onFigurePointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", onFigurePointerDown, true);
+  }, [uploading]);
 
   useEffect(() => {
     function onDocMouseDown(e: globalThis.MouseEvent) {
@@ -616,11 +566,7 @@ export function ManuscriptEditor({
   }
 
   async function uploadImageFiles(files: File[]) {
-    const images = files.filter(
-      (f) =>
-        IMAGE_TYPES.includes(f.type) ||
-        /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name),
-    );
+    const images = files.filter(isLocalImageFile);
     if (images.length === 0) {
       onError?.("Drop image files only (PNG, JPG, WebP, GIF, SVG).");
       return;
@@ -628,10 +574,18 @@ export function ManuscriptEditor({
 
     setUploading(true);
     try {
+      const root = editorRef.current;
+      const targetFigure = targetFigureRef.current;
+      const replacing =
+        targetFigure &&
+        root?.contains(targetFigure) &&
+        isEditableFigure(targetFigure);
+      const batch = replacing ? images.slice(0, 1) : images;
+
       const added: ManuscriptFigure[] = [];
       let insertText = "";
 
-      for (const file of images) {
+      for (const file of batch) {
         const data = await uploadFileDirect(file, {
           folder: "atlas/article-figures",
           resourceType: "image",
@@ -644,23 +598,46 @@ export function ManuscriptEditor({
         insertText += figureHtml(caption, data.url, figureFullWidth);
       }
 
-      onFiguresChange([...figures, ...added]);
-
-      const placeholder = targetFigureRef.current;
-      const root = editorRef.current;
-      if (
-        placeholder &&
-        root?.contains(placeholder) &&
-        isEditableFigure(placeholder)
-      ) {
-        applyImagesToFigure(
-          placeholder,
-          added.map((a) => ({ url: a.url, caption: a.caption })),
-          figureFullWidth,
+      if (replacing && targetFigure) {
+        const next = added[0];
+        if (!next) return;
+        const previousUrl = readFigureImageUrl(targetFigure);
+        const keptCaption =
+          readFigureCaptionPlain(targetFigure) || next.caption;
+        const record: ManuscriptFigure = { ...next, caption: keptCaption };
+        onFiguresChange(
+          previousUrl
+            ? figures.map((fig) =>
+                fig.url === previousUrl
+                  ? { ...record, id: fig.id }
+                  : fig,
+              )
+            : (() => {
+                const slotCaption = keptCaption.trim();
+                const idx = figures.findIndex(
+                  (fig) =>
+                    fig.caption.trim() === slotCaption ||
+                    (slotCaption &&
+                      slotCaption.startsWith(fig.caption.trim())),
+                );
+                if (idx >= 0) {
+                  const list = [...figures];
+                  list[idx] = { ...record, id: list[idx].id };
+                  return list;
+                }
+                return [...figures, record];
+              })(),
+        );
+        overwriteFigureImage(
+          targetFigure,
+          { url: next.url, caption: keptCaption },
+          { fullWidth: figureFullWidth },
         );
         targetFigureRef.current = null;
+        clearFigureSelection(editorRef.current);
         emit();
       } else {
+        onFiguresChange([...figures, ...added]);
         insertHtml(insertText);
       }
     } catch (err) {
@@ -763,7 +740,24 @@ export function ManuscriptEditor({
       e.stopPropagation();
       if (action === "replace") {
         targetFigureRef.current = fig;
-        fileInputRef.current?.click();
+        const input = fileInputRef.current;
+        if (input) {
+          input.multiple = false;
+          input.value = "";
+          input.click();
+        }
+      } else if (action === "edit") {
+        focusFigureCaption(fig);
+      } else if (action === "download") {
+        void downloadFigureImage(fig).catch(() => {
+          window.alert("Could not download this image.");
+        });
+      } else if (action === "delete") {
+        const url = deleteFigureImageOrBlock(fig, root);
+        if (url) {
+          onFiguresChange(figures.filter((f) => f.url !== url));
+        }
+        emit();
       } else if (action === "full") {
         const nextFull = !fig.classList.contains("figure-full");
         setFigureWidthPct(fig, nextFull ? 100 : 62);
@@ -788,31 +782,42 @@ export function ManuscriptEditor({
     }
 
     const fig = target.closest("figure");
-    if (isEditableFigure(fig) && root.contains(fig)) {
+    if (
+      isEditableFigure(fig) &&
+      root.contains(fig) &&
+      shouldSelectFigureToolbar(target, fig, root)
+    ) {
       e.preventDefault();
-      targetFigureRef.current = fig;
-      // Empty “Select image to insert” slot → open the OS file picker.
-      if (!fig.querySelector("img")) {
-        fileInputRef.current?.click();
+      if (figureNeedsLocalUpload(fig)) {
+        targetFigureRef.current = fig;
+        const input = fileInputRef.current;
+        if (input) {
+          input.multiple = false;
+          input.value = "";
+          input.click();
+        }
         return;
       }
-      selectFigure(fig, root);
+      targetFigureRef.current = fig;
+      selectResizableFigure(fig, root, { showSupplementary: true });
       return;
     }
 
-    clearFigureSelection(root);
+    if (!target.closest("figcaption")) {
+      clearFigureSelection(root);
+    }
   }
 
   function onEditorDoubleClick(e: MouseEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement;
     const root = editorRef.current;
     if (!root) return;
-    if (target.closest("figcaption, .nahda-fig-chrome")) return;
+    if (target.closest(".nahda-fig-chrome")) return;
     const fig = target.closest("figure");
     if (!isEditableFigure(fig) || !root.contains(fig)) return;
+    if (target.closest("figcaption")) return;
     e.preventDefault();
-    targetFigureRef.current = fig;
-    fileInputRef.current?.click();
+    focusFigureCaption(fig);
   }
 
   function onEditorMouseDown(e: MouseEvent<HTMLDivElement>) {
@@ -1250,7 +1255,7 @@ export function ManuscriptEditor({
                 id={fileId}
                 ref={fileInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                accept={LOCAL_IMAGE_ACCEPT}
                 className="hidden"
                 multiple
                 disabled={uploading}
@@ -1357,7 +1362,7 @@ export function ManuscriptEditor({
           <span>
             {uploading
               ? "Uploading image…"
-              : "Click a figure to select · drag corners to stretch · double-click to replace"}
+              : "Click an empty figure to upload from your computer · use Replace on filled figures"}
           </span>
           <span className="font-medium text-[var(--ink)]/70">
             Blinking cursor marks the insert point

@@ -34,9 +34,20 @@ import {
 import {
   applyResizeDrag,
   clearFigureSelection,
+  deleteFigureImageOrBlock,
+  downloadFigureImage,
   figureFromResizeHandle,
+  figureNeedsLocalUpload,
+  focusFigureCaption,
+  isFigureImageReuploadSlot,
+  isLocalImageFile,
+  LOCAL_IMAGE_ACCEPT,
+  overwriteFigureImage,
+  readFigureCaptionPlain,
+  readFigureImageUrl,
   selectResizableFigure,
   setFigureWidthPct,
+  shouldSelectFigureToolbar,
 } from "@/lib/nahda-figure-chrome";
 import {
   cycleTableAngle,
@@ -48,6 +59,11 @@ type Props = {
   scopeRef: RefObject<HTMLElement | null>;
   onError?: (message: string) => void;
   onFigureAdded?: (figure: ManuscriptFigure) => void;
+  onFigureRemoved?: (url: string) => void;
+  onFigureReplaced?: (
+    previousUrl: string | null,
+    figure: ManuscriptFigure,
+  ) => void;
   journalPrimary?: string;
 };
 
@@ -131,42 +147,6 @@ function isEmptyImagePlaceholder(figure: Element | null): figure is HTMLElement 
   return /^\s*figure\b/i.test(cap);
 }
 
-function applyImagesToFigure(
-  figure: HTMLElement,
-  images: Array<{ url: string; caption: string }>,
-) {
-  const first = images[0];
-  if (!first) return;
-
-  figure.querySelectorAll(":scope > img").forEach((img) => img.remove());
-
-  const existingCap = figure.querySelector("figcaption");
-  const captionText =
-    existingCap?.textContent?.trim() || first.caption || "Figure";
-
-  const img = document.createElement("img");
-  img.src = first.url;
-  img.alt = captionText;
-  if (existingCap) figure.insertBefore(img, existingCap);
-  else {
-    figure.appendChild(img);
-    const cap = document.createElement("figcaption");
-    cap.textContent = captionText;
-    figure.appendChild(cap);
-  }
-  figure.classList.add("figure-full");
-
-  let last: Element = figure;
-  for (const extra of images.slice(1)) {
-    const tmp = document.createElement("div");
-    tmp.innerHTML = figureHtml(extra.caption, extra.url);
-    const next = tmp.firstElementChild;
-    if (!next) continue;
-    last.after(next);
-    last = next;
-  }
-}
-
 function insertHtmlAtRange(html: string, range: Range) {
   range.deleteContents();
   const frag = range.createContextualFragment(html);
@@ -189,6 +169,8 @@ export function TemplateFormatToolbar({
   scopeRef,
   onError,
   onFigureAdded,
+  onFigureRemoved,
+  onFigureReplaced,
   journalPrimary,
 }: Props) {
   const fileId = useId();
@@ -200,6 +182,10 @@ export function TemplateFormatToolbar({
   const sizeListId = useId();
   const targetFigureRef = useRef<HTMLElement | null>(null);
   const targetTableRef = useRef<HTMLElement | null>(null);
+  const handlersRef = useRef({
+    openTableEditor: (_el: HTMLElement, _editor: HTMLElement) => {},
+    pickFigureImage: (_figure: HTMLElement, _editor: HTMLElement) => {},
+  });
 
   const [uploading, setUploading] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -265,29 +251,31 @@ export function TemplateFormatToolbar({
   }, [capture]);
 
   useEffect(() => {
-    function onPointerDown(e: MouseEvent) {
+    function onPointerDown(e: PointerEvent) {
       if (uploading) return;
       const scope = scopeRef.current;
       if (!scope) return;
       const target = e.target;
       if (!(target instanceof HTMLElement) || !scope.contains(target)) return;
       if (toolbarRef.current?.contains(target)) return;
-      if (target.closest("figcaption")) return;
+      if (target.closest("figcaption, .nahda-fig-chrome, .nahda-fig-handle")) {
+        return;
+      }
       const fig = target.closest("figure");
-      if (!isEmptyImagePlaceholder(fig) || !scope.contains(fig)) return;
-
+      const editor = fig?.closest("[data-nahda-rich='true']");
+      if (!(fig instanceof HTMLElement) || !(editor instanceof HTMLElement)) {
+        return;
+      }
+      if (!figureNeedsLocalUpload(fig)) return;
       e.preventDefault();
       e.stopPropagation();
-      targetFigureRef.current = fig;
-      const editor = fig.closest("[data-nahda-rich='true']");
-      if (editor instanceof HTMLElement) activeEditorRef.current = editor;
-      fileInputRef.current?.click();
+      handlersRef.current.pickFigureImage(fig, editor);
     }
 
     document.addEventListener("pointerdown", onPointerDown, true);
     return () =>
       document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [scopeRef, uploading]);
+  }, [uploading]);
 
   const restore = useCallback(() => {
     const el = activeEditorRef.current;
@@ -379,6 +367,17 @@ export function TemplateFormatToolbar({
     setLinkOpen(false);
   }, []);
 
+  handlersRef.current.pickFigureImage = (figure, editor) => {
+    targetFigureRef.current = figure;
+    activeEditorRef.current = editor;
+    const input = fileInputRef.current;
+    if (!input) return;
+    input.multiple = !figureNeedsLocalUpload(figure);
+    input.value = "";
+    input.click();
+  };
+  handlersRef.current.openTableEditor = openTableEditor;
+
   const toggleTablePanel = useCallback(() => {
     const scope = scopeRef.current;
     const sel = window.getSelection();
@@ -434,7 +433,7 @@ export function TemplateFormatToolbar({
       const tableTarget = closestTableTarget(t, editor);
       if (!tableTarget) return;
       e.preventDefault();
-      openTableEditor(tableTarget, editor);
+      handlersRef.current.openTableEditor(tableTarget, editor);
     };
 
     const onClick = (e: MouseEvent) => {
@@ -447,6 +446,59 @@ export function TemplateFormatToolbar({
         ?.getAttribute("data-fig-action");
       const figForChrome = t.closest("figure");
       const editorForFig = t.closest("[data-nahda-rich='true']");
+      if (
+        chromeAction === "replace" &&
+        figForChrome instanceof HTMLElement &&
+        editorForFig instanceof HTMLElement &&
+        scope.contains(editorForFig) &&
+        isFigureImageReuploadSlot(figForChrome)
+      ) {
+        e.preventDefault();
+        handlersRef.current.pickFigureImage(figForChrome, editorForFig);
+        return;
+      }
+
+      if (
+        chromeAction === "download" &&
+        figForChrome instanceof HTMLElement &&
+        editorForFig instanceof HTMLElement &&
+        scope.contains(editorForFig) &&
+        readFigureImageUrl(figForChrome)
+      ) {
+        e.preventDefault();
+        void downloadFigureImage(figForChrome).catch(() =>
+          onError?.("Could not download this image. Try Replace and save again."),
+        );
+        return;
+      }
+
+      if (
+        chromeAction === "delete" &&
+        figForChrome instanceof HTMLElement &&
+        editorForFig instanceof HTMLElement &&
+        scope.contains(editorForFig) &&
+        isFigureImageReuploadSlot(figForChrome)
+      ) {
+        e.preventDefault();
+        const url = deleteFigureImageOrBlock(figForChrome, editorForFig);
+        if (url) onFigureRemoved?.(url);
+        activeEditorRef.current = editorForFig;
+        notifyEditorChanged(editorForFig);
+        return;
+      }
+
+      if (
+        chromeAction === "edit" &&
+        figForChrome instanceof HTMLElement &&
+        editorForFig instanceof HTMLElement &&
+        scope.contains(editorForFig)
+      ) {
+        e.preventDefault();
+        focusFigureCaption(figForChrome);
+        activeEditorRef.current = editorForFig;
+        return;
+      }
+
       if (
         chromeAction === "full" &&
         figForChrome instanceof HTMLElement &&
@@ -488,14 +540,20 @@ export function TemplateFormatToolbar({
       const fig = t.closest("figure");
       if (
         fig instanceof HTMLElement &&
-        (fig.querySelector(":scope > img") ||
-          fig.querySelector(":scope > table, :scope > .nahda-table-wrap"))
+        shouldSelectFigureToolbar(t, fig, editor)
       ) {
-        selectResizableFigure(fig, editor, { tableHint: true });
+        e.preventDefault();
         activeEditorRef.current = editor;
+        if (figureNeedsLocalUpload(fig)) {
+          handlersRef.current.pickFigureImage(fig, editor);
+          return;
+        }
+        targetFigureRef.current = fig;
+        selectResizableFigure(fig, editor, { tableHint: true });
         return;
       }
 
+      if (t.closest("figcaption")) return;
       clearFigureSelection(editor);
     };
 
@@ -509,7 +567,7 @@ export function TemplateFormatToolbar({
       scope.removeEventListener("click", onClick);
       scope.removeEventListener("dblclick", onDblClick);
     };
-  }, [scopeRef, openTableEditor]);
+  }, [scopeRef]);
 
   useEffect(() => {
     const scope = scopeRef.current;
@@ -568,45 +626,69 @@ export function TemplateFormatToolbar({
   }
 
   async function onPickImages(files: FileList | null) {
-    const placeholder = targetFigureRef.current;
+    const targetFigure = targetFigureRef.current;
     targetFigureRef.current = null;
     if (!files?.length) return;
-    const list = Array.from(files).filter((f) => IMAGE_TYPES.includes(f.type));
+    const list = Array.from(files).filter(isLocalImageFile);
     if (!list.length) {
-      onError?.("Choose a PNG, JPEG, WebP, GIF, or SVG image.");
+      onError?.("Choose a PNG, JPEG, WebP, GIF, or SVG image from your computer.");
       return;
     }
+    const scope = scopeRef.current;
+    const replacing =
+      targetFigure instanceof HTMLElement &&
+      scope?.contains(targetFigure) &&
+      isFigureImageReuploadSlot(targetFigure);
+    const batch = replacing ? list.slice(0, 1) : list;
+
     setUploading(true);
     try {
-      const uploaded: Array<{ url: string; caption: string }> = [];
-      for (const file of list) {
+      const uploaded: Array<{ url: string; caption: string; figure: ManuscriptFigure }> = [];
+      for (const file of batch) {
         const data = await uploadFileDirect(file, {
           folder: "atlas/article-figures",
         });
         const caption = file.name.replace(/\.[^.]+$/, "") || "Figure";
-        const fig: ManuscriptFigure = {
+        const figure: ManuscriptFigure = {
           id: `fig-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           url: data.url,
           filename: file.name,
           caption,
         };
-        onFigureAdded?.(fig);
-        uploaded.push({ url: data.url, caption });
+        uploaded.push({ url: data.url, caption, figure });
       }
 
-      const scope = scopeRef.current;
-      if (
-        placeholder &&
-        scope?.contains(placeholder) &&
-        isEmptyImagePlaceholder(placeholder)
-      ) {
-        applyImagesToFigure(placeholder, uploaded);
+      if (replacing && targetFigure) {
+        const item = uploaded[0];
+        if (!item) return;
+        const previousUrl = readFigureImageUrl(targetFigure);
+        const keptCaption =
+          readFigureCaptionPlain(targetFigure) || item.caption;
+        const nextRecord: ManuscriptFigure = {
+          ...item.figure,
+          caption: keptCaption,
+        };
+        onFigureReplaced?.(previousUrl, nextRecord);
+        overwriteFigureImage(targetFigure, {
+          url: item.url,
+          caption: keptCaption,
+        });
         const editor =
           activeEditorRef.current ??
-          placeholder.closest("[data-nahda-rich='true']");
-        if (editor instanceof HTMLElement) notifyEditorChanged(editor);
+          targetFigure.closest("[data-nahda-rich='true']");
+        if (editor instanceof HTMLElement) {
+          clearFigureSelection(editor);
+          notifyEditorChanged(editor);
+        }
       } else {
-        insertHtml(uploaded.map((u) => figureHtml(u.caption, u.url)).join(""));
+        for (const item of uploaded) {
+          onFigureAdded?.(item.figure);
+        }
+        insertHtml(
+          uploaded
+            .map((u) => figureHtml(u.caption, u.url))
+            .join(""),
+        );
       }
     } catch (err) {
       onError?.(
@@ -650,7 +732,7 @@ export function TemplateFormatToolbar({
         <span className="text-[10px] text-[var(--muted)]">
           {uploading
             ? "Uploading image…"
-            : "Highlight text, then format. Type any point size (including below 9) and press Enter."}
+            : "Click an empty figure to upload from your computer · filled figures: Replace · Delete · Edit."}
         </span>
       </div>
       <div className="-mx-1 flex flex-nowrap items-center gap-0.5 overflow-x-auto px-1 sm:flex-wrap sm:overflow-visible">
@@ -833,7 +915,14 @@ export function TemplateFormatToolbar({
         <ToolBtn
           title="Upload image from your computer"
           disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => {
+            targetFigureRef.current = null;
+            const input = fileInputRef.current;
+            if (!input) return;
+            input.multiple = true;
+            input.value = "";
+            input.click();
+          }}
         >
           {uploading ? "Uploading…" : "Image"}
         </ToolBtn>
@@ -841,8 +930,7 @@ export function TemplateFormatToolbar({
           id={fileId}
           ref={fileInputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-          multiple
+          accept={LOCAL_IMAGE_ACCEPT}
           className="hidden"
           onChange={(e) => void onPickImages(e.target.files)}
         />
