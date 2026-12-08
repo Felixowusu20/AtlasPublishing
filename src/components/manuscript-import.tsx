@@ -3,6 +3,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { ManuscriptFigure } from "@/components/manuscript-editor";
+import { shrinkDocxFileForUpload } from "@/lib/docx-shrink";
 
 type ImportResult = {
   body: string;
@@ -17,6 +18,25 @@ type Props = {
   onError?: (message: string) => void;
   hasExistingBody?: boolean;
 };
+
+async function readImportError(res: Response): Promise<string> {
+  const text = await res.text();
+  try {
+    const data = JSON.parse(text) as { error?: string };
+    if (data.error?.trim()) return data.error.trim();
+  } catch {
+    /* not JSON */
+  }
+  if (res.status === 401) return "Sign in to Nahda Admin and try again.";
+  if (res.status === 413) {
+    return "That file is too large for the server. In Word, compress pictures, or save as .docx again and re-upload.";
+  }
+  if (res.status >= 500) {
+    return "Import failed on the server. Wait a moment and try again, or upload a smaller .docx.";
+  }
+  if (text.trim()) return text.trim().slice(0, 280);
+  return `Import failed (HTTP ${res.status}).`;
+}
 
 export function ManuscriptImportPanel({
   onImported,
@@ -49,11 +69,12 @@ export function ManuscriptImportPanel({
       const res = await fetch("/api/admin/import-manuscript", {
         method: "POST",
         body: form,
+        credentials: "include",
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error ?? "Import failed");
+        throw new Error(await readImportError(res));
       }
+      const data = (await res.json()) as Record<string, unknown>;
       const body = String(data.body ?? "").trim();
       if (!body) throw new Error("No body text was found in that document.");
       const result: ImportResult = {
@@ -77,8 +98,14 @@ export function ManuscriptImportPanel({
 
   async function onFile(file: File | null) {
     if (!file) return;
+    let upload = file;
+    try {
+      upload = await shrinkDocxFileForUpload(file);
+    } catch {
+      upload = file;
+    }
     const form = new FormData();
-    form.set("file", file);
+    form.set("file", upload);
     await importForm(form);
   }
 

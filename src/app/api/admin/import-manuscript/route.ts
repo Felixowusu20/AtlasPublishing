@@ -1,6 +1,7 @@
 import mammoth from "mammoth";
 import { jsonError, jsonOk, unauthorized } from "@/lib/api";
 import { requireAdmin } from "@/lib/session";
+import { shrinkDocxEmbeddedMedia } from "@/lib/docx-shrink";
 import {
   extractGoogleDocId,
   googleDocExportUrl,
@@ -123,6 +124,12 @@ export async function POST(request: Request) {
 
     if (!buffer || buffer.length < 64) {
       return jsonError("The document was empty.");
+    }
+
+    try {
+      buffer = Buffer.from(await shrinkDocxEmbeddedMedia(buffer));
+    } catch (shrinkErr) {
+      console.warn("[import-manuscript] docx shrink skipped", shrinkErr);
     }
 
     const imported = await docxToManuscript(buffer);
