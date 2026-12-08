@@ -601,7 +601,12 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .manuscript-wysiwyg figure.figure-full:not(:has(img)):not(:has(table))::before {
-  content: "Select image to insert";
+  content: "Click to choose an image from your computer";
+}
+
+.manuscript-wysiwyg figure:has(> img) > img,
+.manuscript-wysiwyg figure.figure-full:not(:has(img)):not(:has(table)) {
+  cursor: pointer;
 }
 
 .manuscript-wysiwyg figure.table-full:not(:has(img)):not(:has(table))::before {
