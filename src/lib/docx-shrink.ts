@@ -40,7 +40,7 @@ export async function shrinkDocxFileForUpload(file: File): Promise<File> {
   const raw = await file.arrayBuffer();
   const shrunk = await shrinkDocxEmbeddedMedia(raw);
   if (shrunk.byteLength >= raw.byteLength * 0.92) return file;
-  return new File([shrunk], file.name, {
+  return new File([shrunk.slice()], file.name, {
     type:
       file.type ||
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -77,12 +77,16 @@ export function ManuscriptImportPanel({
       const data = (await res.json()) as Record<string, unknown>;
       const body = String(data.body ?? "").trim();
       if (!body) throw new Error("No body text was found in that document.");
+      const warnings = Array.isArray(data.warnings)
+        ? data.warnings.filter((w): w is string => typeof w === "string")
+        : undefined;
       const result: ImportResult = {
         body,
-        figures: Array.isArray(data.figures) ? data.figures : [],
+        figures: [],
         trimmedFrontMatter: Boolean(data.trimmedFrontMatter),
-        warnings: data.warnings,
-        sourceName: data.sourceName,
+        warnings: warnings?.length ? warnings : undefined,
+        sourceName:
+          typeof data.sourceName === "string" ? data.sourceName : undefined,
       };
       if (hasExistingBody) {
         setPending(result);
