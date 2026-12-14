@@ -538,7 +538,6 @@ export function NahdaArticleTemplate({
           {" · "}
           {editable ? (
             <>
-              NID:{" "}
               <TemplateEditable
                 as="span"
                 value={doi || ""}
@@ -566,7 +565,7 @@ export function NahdaArticleTemplate({
                 className="hover:underline"
                 style={{ color: "var(--j-link)" }}
               >
-                NID: {doi || "Pending"}
+                {doi || "Pending"}
               </a>
               {issue ? ` · ${issue}` : ""}
             </>

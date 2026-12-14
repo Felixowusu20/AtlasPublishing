@@ -4,10 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { identifierLabel, nidPath, normalizeNid } from "@/lib/doi";
 import { findArticleByNid } from "@/lib/doi-db";
-import {
-  articleDownloadPath,
-  articleViewPath,
-} from "@/lib/submission-utils";
+import { articleDownloadPath } from "@/lib/submission-utils";
 import { formatMetric } from "@/components/article-metrics";
 import { JsonLd } from "@/components/json-ld";
 import { scholarlyArticleJsonLd } from "@/lib/seo/jsonld";
@@ -15,6 +12,7 @@ import { absoluteUrl, buildArticleMetadata } from "@/lib/seo/scholar";
 import { authorDisplayName } from "@/lib/orcid";
 import { ArticleCitation, buildCitationText } from "@/components/article-citation";
 import { CiteActions } from "@/components/cite-actions";
+import { NidPdfResolver } from "@/components/nid-pdf-resolver";
 
 type Props = {
   params: Promise<{ path: string[] }>;
@@ -101,11 +99,20 @@ export default async function NidRecordPage({ params, searchParams }: Props) {
     return <NidNotFound nid={nid || raw} />;
   }
 
+  const nidNorm = normalizeNid(article.doi || nid);
+
   if (record !== "1") {
-    redirect(
-      download === "1"
-        ? articleDownloadPath(article.slug)
-        : articleViewPath(article.slug),
+    if (download === "1") {
+      redirect(articleDownloadPath(article.slug));
+    }
+    return (
+      <NidPdfResolver
+        slug={article.slug}
+        title={article.title}
+        journalTitle={article.journal.title}
+        nidDisplay={nidNorm}
+        hasPdf={Boolean(article.manuscriptUrl)}
+      />
     );
   }
 
@@ -118,7 +125,6 @@ export default async function NidRecordPage({ params, searchParams }: Props) {
   const downloadHref = article.manuscriptUrl
     ? articleDownloadPath(article.slug)
     : null;
-  const nidNorm = normalizeNid(article.doi || nid);
   const label = identifierLabel(nidNorm);
   const citation = buildCitationText({
     authors: article.authors,
