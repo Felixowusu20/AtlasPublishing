@@ -6,6 +6,7 @@ import {
   formatNid,
   journalDoiCode,
   normalizeDoi,
+  publicationSerialKey,
   serialFromNid,
   type DoiSettingsRow,
 } from "@/lib/doi";
@@ -164,13 +165,15 @@ export async function findArticleByDoi(db: DbClient, rawDoi: string) {
     take: 500,
   });
 
+  const serial = publicationSerialKey(rawDoi) ?? publicationSerialKey(doi);
   const match =
-    candidates.find(
-      (row) =>
-        row.doi &&
-        (normalizeDoi(row.doi) === doi ||
-          lookupKeys.includes(normalizeDoi(row.doi))),
-    ) ?? null;
+    candidates.find((row) => {
+      if (!row.doi) return false;
+      const stored = normalizeDoi(row.doi);
+      if (stored === doi || lookupKeys.includes(stored)) return true;
+      if (!serial) return false;
+      return publicationSerialKey(row.doi) === serial;
+    }) ?? null;
   if (!match) return null;
   return {
     ...match,

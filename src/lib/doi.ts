@@ -7,8 +7,34 @@
 
 export const DEFAULT_NID_PREFIX = "nid";
 
+/**
+ * Legacy house prefix on older catalogue rows (`10.58000/jcode.2024.0001`).
+ * Not registered with Crossref — must resolve on Nahda, not doi.org.
+ */
+export const LEGACY_HOUSE_DOI_PREFIX = "10.58000";
+
 /** @deprecated Use DEFAULT_NID_PREFIX — kept for older imports. */
 export const ATLAS_DOI_PREFIX = DEFAULT_NID_PREFIX;
+
+const SERIAL_TAIL =
+  /^([a-z][a-z0-9_-]{0,20}\.\d{4}\.\d{4})$/i;
+
+/**
+ * Canonical serial for lookup, e.g. `tcsd.2026.0006` from
+ * `nid/tcsd.2026.0006`, `10.58000/tcsd.2026.0006`, or bare `tcsd.2026.0006`.
+ */
+export function publicationSerialKey(id: string): string | null {
+  const normalized = normalizeDoi(id);
+  if (!normalized) return null;
+
+  const withPrefix = normalized.match(
+    /^(?:nid|10\.58000)\/([a-z][a-z0-9_-]{0,20}\.\d{4}\.\d{4})$/i,
+  );
+  if (withPrefix) return withPrefix[1]!.toLowerCase();
+
+  const bare = normalized.match(SERIAL_TAIL);
+  return bare ? bare[1]!.toLowerCase() : null;
+}
 
 export type DoiSettingsRow = {
   id: string;
@@ -36,7 +62,11 @@ export const normalizeNid = normalizeDoi;
 
 /** True Crossref-style DOI (10.xxxx/…). House NIDs are not this. */
 export function isCrossrefDoi(input: string): boolean {
-  return /^10\.\d{4,9}\/\S+$/i.test(normalizeDoi(input));
+  const id = normalizeDoi(input);
+  if (!id) return false;
+  if (id.startsWith(`${DEFAULT_NID_PREFIX}/`)) return false;
+  if (id.startsWith(`${LEGACY_HOUSE_DOI_PREFIX}/`)) return false;
+  return /^10\.\d{4,9}\/\S+$/i.test(id);
 }
 
 /** Valid house NID or legacy Crossref-shaped id. */
@@ -82,6 +112,13 @@ export function expandNidLookupCandidates(raw: string): string[] {
   }
   if (!normalized.includes("/") && normalized.length > 3) {
     keys.add(`${DEFAULT_NID_PREFIX}/${normalized}`);
+  }
+
+  const serial = publicationSerialKey(normalized);
+  if (serial) {
+    keys.add(`${DEFAULT_NID_PREFIX}/${serial}`);
+    keys.add(`${LEGACY_HOUSE_DOI_PREFIX}/${serial}`);
+    keys.add(serial);
   }
 
   return [...keys].map((k) => normalizeDoi(k)).filter(Boolean);
