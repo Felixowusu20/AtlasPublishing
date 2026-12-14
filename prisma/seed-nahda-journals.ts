@@ -40,7 +40,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJST",
     issn: "2456-1120",
     eIssn: "2456-1139",
-    doiPrefix: "10.58000/njst",
+    doiPrefix: "nid/njst",
     frequency: "Monthly",
     reviewType: "DOUBLE_BLIND",
     description:
@@ -68,7 +68,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJHBR",
     issn: "2789-4412",
     eIssn: "2789-4420",
-    doiPrefix: "10.58000/njhbr",
+    doiPrefix: "nid/njhbr",
     frequency: "Quarterly",
     reviewType: "DOUBLE_BLIND",
     description:
@@ -98,7 +98,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJAFS",
     issn: "2810-2201",
     eIssn: "2810-221X",
-    doiPrefix: "10.58000/njafs",
+    doiPrefix: "nid/njafs",
     frequency: "Quarterly",
     reviewType: "DOUBLE_BLIND",
     description:
@@ -123,7 +123,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJELD",
     issn: "2398-0044",
     eIssn: "2398-0052",
-    doiPrefix: "10.58000/njeld",
+    doiPrefix: "nid/njeld",
     frequency: "Continuous",
     reviewType: "OPEN_REVIEW",
     description:
@@ -148,7 +148,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJBEI",
     issn: "2822-1104",
     eIssn: "2822-1112",
-    doiPrefix: "10.58000/njbei",
+    doiPrefix: "nid/njbei",
     frequency: "Bimonthly",
     reviewType: "DOUBLE_BLIND",
     description:
@@ -173,7 +173,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJSSH",
     issn: "2831-4408",
     eIssn: "2831-4416",
-    doiPrefix: "10.58000/njssh",
+    doiPrefix: "nid/njssh",
     frequency: "Quarterly",
     reviewType: "DOUBLE_BLIND",
     description:
@@ -201,7 +201,7 @@ const JOURNALS: SeedJournal[] = [
     shortTitle: "NJIR",
     issn: "2610-8893",
     eIssn: "2610-8907",
-    doiPrefix: "10.58000/njir",
+    doiPrefix: "nid/njir",
     frequency: "Continuous",
     reviewType: "DOUBLE_BLIND",
     description:

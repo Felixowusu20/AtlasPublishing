@@ -7,28 +7,51 @@
 
 export const DEFAULT_NID_PREFIX = "nid";
 
-/**
- * Legacy house prefix on older catalogue rows (`10.58000/jcode.2024.0001`).
- * Not registered with Crossref — must resolve on Nahda, not doi.org.
- */
-export const LEGACY_HOUSE_DOI_PREFIX = "10.58000";
-
 /** @deprecated Use DEFAULT_NID_PREFIX — kept for older imports. */
 export const ATLAS_DOI_PREFIX = DEFAULT_NID_PREFIX;
 
 const SERIAL_TAIL =
   /^([a-z][a-z0-9_-]{0,20}\.\d{4}\.\d{4})$/i;
 
+const DEPRECATED_HOUSE_PREFIX = /^10\.58000\//i;
+
+/** True when the raw value still uses the retired house DOI prefix. */
+export function isDeprecatedHouseIdentifier(input: string): boolean {
+  return DEPRECATED_HOUSE_PREFIX.test(normalizeRawIdentifier(input));
+}
+
+function normalizeRawIdentifier(input: string): string {
+  return input
+    .trim()
+    .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")
+    .replace(/^https?:\/\/[^/]+\/nid\//i, "")
+    .replace(/^nid:\s*/i, "")
+    .replace(/^doi:\s*/i, "")
+    .toLowerCase();
+}
+
+/**
+ * Convert retired `10.58000/jcode.year.####` rows to `nid/jcode.year.####`.
+ */
+export function deprecatedHouseIdentifierToNid(input: string): string | null {
+  const raw = normalizeRawIdentifier(input);
+  if (!DEPRECATED_HOUSE_PREFIX.test(raw)) return null;
+  const tail = raw.replace(DEPRECATED_HOUSE_PREFIX, "");
+  const serial = tail.match(SERIAL_TAIL)?.[1];
+  if (!serial) return null;
+  return `${DEFAULT_NID_PREFIX}/${serial.toLowerCase()}`;
+}
+
 /**
  * Canonical serial for lookup, e.g. `tcsd.2026.0006` from
- * `nid/tcsd.2026.0006`, `10.58000/tcsd.2026.0006`, or bare `tcsd.2026.0006`.
+ * `nid/tcsd.2026.0006` or bare `tcsd.2026.0006`.
  */
 export function publicationSerialKey(id: string): string | null {
   const normalized = normalizeDoi(id);
   if (!normalized) return null;
 
   const withPrefix = normalized.match(
-    /^(?:nid|10\.58000)\/([a-z][a-z0-9_-]{0,20}\.\d{4}\.\d{4})$/i,
+    /^nid\/([a-z][a-z0-9_-]{0,20}\.\d{4}\.\d{4})$/i,
   );
   if (withPrefix) return withPrefix[1]!.toLowerCase();
 
@@ -49,13 +72,11 @@ export type DoiSettingsRow = {
  * Strips doi.org / nid: / doi: wrappers and lowercases.
  */
 export function normalizeDoi(input: string): string {
-  return input
-    .trim()
-    .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")
-    .replace(/^https?:\/\/[^/]+\/nid\//i, "")
-    .replace(/^nid:\s*/i, "")
-    .replace(/^doi:\s*/i, "")
-    .toLowerCase();
+  const normalized = normalizeRawIdentifier(input).replace(
+    DEPRECATED_HOUSE_PREFIX,
+    `${DEFAULT_NID_PREFIX}/`,
+  );
+  return normalized;
 }
 
 export const normalizeNid = normalizeDoi;
@@ -65,7 +86,6 @@ export function isCrossrefDoi(input: string): boolean {
   const id = normalizeDoi(input);
   if (!id) return false;
   if (id.startsWith(`${DEFAULT_NID_PREFIX}/`)) return false;
-  if (id.startsWith(`${LEGACY_HOUSE_DOI_PREFIX}/`)) return false;
   return /^10\.\d{4,9}\/\S+$/i.test(id);
 }
 
@@ -84,7 +104,8 @@ export function isValidDoiShape(input: string): boolean {
 
 /** Stored NID `nid/ajs.2026.0001` → URL suffix `ajs.2026.0001` (route is already `/nid/`). */
 export function nidPathSuffix(id: string): string {
-  return normalizeDoi(id).replace(/^nid\//i, "");
+  const normalized = normalizeDoi(id);
+  return normalized.replace(/^nid\//i, "");
 }
 
 /** Public Nahda NID path, e.g. `/nid/tcsd.2026.0006` for identifier `nid/tcsd.2026.0006`. */
@@ -117,7 +138,6 @@ export function expandNidLookupCandidates(raw: string): string[] {
   const serial = publicationSerialKey(normalized);
   if (serial) {
     keys.add(`${DEFAULT_NID_PREFIX}/${serial}`);
-    keys.add(`${LEGACY_HOUSE_DOI_PREFIX}/${serial}`);
     keys.add(serial);
   }
 
@@ -147,11 +167,14 @@ export function journalDoiCode(journal: {
   doiPrefix?: string | null;
   shortTitle: string;
 }): string {
-  if (journal.doiPrefix?.includes("/")) {
-    return journal.doiPrefix.split("/").pop()!.toLowerCase();
+  const journalPrefix = journal.doiPrefix
+    ? normalizeDoi(journal.doiPrefix.replace(/\/?$/, ""))
+    : "";
+  if (journalPrefix.includes("/")) {
+    return journalPrefix.split("/").pop()!.toLowerCase();
   }
-  if (journal.doiPrefix) {
-    return journal.doiPrefix.toLowerCase();
+  if (journalPrefix) {
+    return journalPrefix.toLowerCase();
   }
   return (
     journal.shortTitle.replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 6) ||

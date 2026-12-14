@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { jsonError, jsonOk, unauthorized } from "@/lib/api";
 import {
   DEFAULT_NID_PREFIX,
+  isDeprecatedHouseIdentifier,
   isValidNidShape,
   nidPath,
   normalizeNid,
@@ -11,6 +12,7 @@ import {
   backfillMissingNids,
   getDoiSettings,
   isNidTaken,
+  migrateDeprecatedHouseIdentifiers,
 } from "@/lib/doi-db";
 import { absoluteUrl } from "@/lib/seo/scholar";
 import { requireAdmin } from "@/lib/session";
@@ -20,7 +22,7 @@ export async function GET() {
   if (!admin) return unauthorized();
 
   try {
-    const [settings, articles, missingCount] = await Promise.all([
+    const [settings, articles, missingCount, legacyCount] = await Promise.all([
       getDoiSettings(prisma),
       prisma.publishedArticle.findMany({
         where: { deletedAt: null },
@@ -48,6 +50,12 @@ export async function GET() {
           deletedAt: null,
           isActive: true,
           OR: [{ doi: null }, { doi: "" }],
+        },
+      }),
+      prisma.publishedArticle.count({
+        where: {
+          deletedAt: null,
+          doi: { contains: "10.58000", mode: "insensitive" },
         },
       }),
     ]);
@@ -80,6 +88,7 @@ export async function GET() {
       },
       records,
       missingCount,
+      legacyCount,
       assignedCount: records.filter((r) => r.nid).length,
     });
   } catch (err) {
@@ -113,13 +122,19 @@ const backfillSchema = z.object({
   kind: z.literal("backfill"),
 });
 
+const migrateLegacySchema = z.object({
+  kind: z.literal("migrate-legacy"),
+});
+
 export async function PATCH(request: Request) {
   const admin = await requireAdmin(["SUPER_ADMIN"]);
   if (!admin) return unauthorized();
 
   try {
     const raw = await request.json();
-    const kind = z.enum(["settings", "article", "backfill"]).parse(raw.kind);
+    const kind = z
+      .enum(["settings", "article", "backfill", "migrate-legacy"])
+      .parse(raw.kind);
 
     if (kind === "settings") {
       const body = settingsSchema.parse(raw);
@@ -149,8 +164,17 @@ export async function PATCH(request: Request) {
       return jsonOk({ updated });
     }
 
+    if (kind === "migrate-legacy") {
+      migrateLegacySchema.parse(raw);
+      const result = await migrateDeprecatedHouseIdentifiers(prisma);
+      return jsonOk(result);
+    }
+
     const body = articleSchema.parse(raw);
     const nid = normalizeNid(body.doi);
+    if (isDeprecatedHouseIdentifier(body.doi)) {
+      return jsonError("Use the NID form nid/journal.year.#### — not 10.58000/…");
+    }
     if (!isValidNidShape(nid)) {
       return jsonError("NID must look like nid/journal.year.####");
     }

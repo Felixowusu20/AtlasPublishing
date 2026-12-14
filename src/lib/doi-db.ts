@@ -2,8 +2,10 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import {
   DEFAULT_NID_PREFIX,
+  deprecatedHouseIdentifierToNid,
   expandNidLookupCandidates,
   formatNid,
+  isDeprecatedHouseIdentifier,
   journalDoiCode,
   normalizeDoi,
   publicationSerialKey,
@@ -68,10 +70,14 @@ export async function allocateNextAtlasDoi(
   const code = journalDoiCode(journal);
   const startsWith = `${prefix}/${code}.${year}.`;
 
+  const legacyStartsWith = `10.58000/${code}.${year}.`;
   const existing = await db.publishedArticle.findMany({
     where: {
       journalId: journal.id,
-      doi: { startsWith },
+      OR: [
+        { doi: { startsWith } },
+        { doi: { startsWith: legacyStartsWith, mode: "insensitive" } },
+      ],
     },
     select: { doi: true },
   });
@@ -79,9 +85,10 @@ export async function allocateNextAtlasDoi(
   let maxSerial = 0;
   for (const row of existing) {
     if (!row.doi) continue;
+    const normalized = normalizeDoi(row.doi);
     maxSerial = Math.max(
       maxSerial,
-      serialFromNid(row.doi, code, year, prefix),
+      serialFromNid(normalized, code, year, prefix),
     );
   }
 
@@ -213,6 +220,60 @@ export async function backfillMissingDois(db: DbClient) {
 }
 
 export const backfillMissingNids = backfillMissingDois;
+
+/** Rewrite retired `10.58000/…` catalogue values to `nid/…` in the database. */
+export async function migrateDeprecatedHouseIdentifiers(db: DbClient) {
+  let articles = 0;
+  let journals = 0;
+
+  const articleRows = await db.publishedArticle.findMany({
+    where: {
+      deletedAt: null,
+      doi: { contains: "10.58000", mode: "insensitive" },
+    },
+    select: { id: true, doi: true },
+  });
+
+  for (const row of articleRows) {
+    if (!row.doi || !isDeprecatedHouseIdentifier(row.doi)) continue;
+    const nid =
+      deprecatedHouseIdentifierToNid(row.doi) ?? normalizeDoi(row.doi);
+    await db.publishedArticle.update({
+      where: { id: row.id },
+      data: { doi: nid },
+    });
+    articles += 1;
+  }
+
+  const journalRows = await db.journal.findMany({
+    where: {
+      doiPrefix: { contains: "10.58000", mode: "insensitive" },
+    },
+    select: { id: true, doiPrefix: true },
+  });
+
+  for (const row of journalRows) {
+    if (!row.doiPrefix) continue;
+    const nidPrefix = normalizeDoi(row.doiPrefix);
+    await db.journal.update({
+      where: { id: row.id },
+      data: { doiPrefix: nidPrefix },
+    });
+    journals += 1;
+  }
+
+  const settings = await db.doiSettings.findUnique({
+    where: { id: "default" },
+  });
+  if (settings?.prefix === "10.58000") {
+    await db.doiSettings.update({
+      where: { id: "default" },
+      data: { prefix: DEFAULT_NID_PREFIX },
+    });
+  }
+
+  return { articles, journals };
+}
 
 /** True if another live article already uses this NID. */
 export async function isDoiTaken(

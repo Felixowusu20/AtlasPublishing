@@ -543,7 +543,7 @@ export function NahdaArticleTemplate({
                 as="span"
                 value={doi || ""}
                 onChange={(doi) => patch({ doi })}
-                placeholder="10.58000/…"
+                placeholder="nid/journal.2026.0001"
                 className="inline-block min-w-[8rem]"
                 showFocusRing={false}
               />
