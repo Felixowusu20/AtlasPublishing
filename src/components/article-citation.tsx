@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { isCrossrefDoi, nidPath, normalizeDoi } from "@/lib/doi";
+import {
+  isCrossrefDoi,
+  nidResolverUrl,
+  normalizeDoi,
+} from "@/lib/doi";
 import {
   buildApaCitation,
   type ApaCitationInput,
@@ -44,7 +48,7 @@ function ApaCitationText({
   const doiHref = normalizedId
     ? isCrossrefDoi(normalizedId)
       ? `https://doi.org/${normalizedId}`
-      : nidPath(normalizedId)
+      : nidResolverUrl(normalizedId)
     : null;
 
   return (

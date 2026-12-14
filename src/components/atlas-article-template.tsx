@@ -7,7 +7,7 @@ import { journalArticlePalette } from "@/lib/journal-colors";
 import { ensureManuscriptHtml } from "@/lib/import-manuscript";
 import { layoutTableFigures } from "@/lib/nahda-table-orient";
 import { buildApaCitation } from "@/lib/apa-citation";
-import { nidPath } from "@/lib/doi";
+import { nidAbsoluteUrl, nidPath } from "@/lib/doi";
 import { authorDisplayName } from "@/lib/orcid";
 
 export type TemplateEditableFields = {
@@ -218,7 +218,7 @@ export function NahdaArticleTemplate({
   );
   const citeLine = `${journalShortTitle || "Journal"} ${citeBits.join(", ")}`;
 
-  const doiHref = doi ? nidPath(doi) : "#";
+  const doiHref = doi ? nidAbsoluteUrl(doi) : "#";
   const doiLabel = doi
     ? doi.startsWith("http")
       ? doi

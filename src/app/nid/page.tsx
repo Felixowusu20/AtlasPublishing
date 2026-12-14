@@ -22,10 +22,22 @@ export default function NidResolverIndexPage() {
         . Example:
       </p>
       <p className="mt-4 break-all rounded-xl border border-[var(--line)] bg-white px-4 py-3 font-mono text-sm text-[var(--accent)]">
-        /nid/njst.2026.0007
+        nid/njst.2026.0007
       </p>
       <p className="mt-4 text-sm text-[var(--muted)]">
-        That URL shows the bound PDF inline and keeps the NID in the address bar.
+        On this site, open{" "}
+        <code className="rounded bg-[var(--surface)] px-1 text-xs">
+          /nid/njst.2026.0007
+        </code>
+        . With a dedicated resolver host (env{" "}
+        <code className="rounded bg-[var(--surface)] px-1 text-xs">
+          NEXT_PUBLIC_NID_RESOLVER_ORIGIN
+        </code>
+        ), the public link is short — e.g.{" "}
+        <code className="rounded bg-[var(--surface)] px-1 text-xs">
+          https://nid.yourdomain/njst.2026.0007
+        </code>{" "}
+        — without the main publishing domain in the path.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link href="/nid/njst.2026.0007" className="btn-primary">

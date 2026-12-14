@@ -5,6 +5,7 @@ import {
   DEFAULT_NID_PREFIX,
   isDeprecatedHouseIdentifier,
   isValidNidShape,
+  nidAbsoluteUrl,
   nidPath,
   normalizeNid,
 } from "@/lib/doi";
@@ -73,7 +74,7 @@ export async function GET() {
         isActive: a.isActive,
         journal: a.journal,
         landingPath: nid ? nidPath(nid) : null,
-        landingUrl: nid ? absoluteUrl(nidPath(nid)) : null,
+        landingUrl: nid ? nidAbsoluteUrl(nid) : null,
         articleUrl: absoluteUrl(`/articles/${a.slug}`),
         scholarReady: Boolean(nid && a.isActive),
       };
@@ -198,9 +199,7 @@ export async function PATCH(request: Request) {
         ...article,
         doi: article.doi ? normalizeNid(article.doi) : null,
         nid: article.doi ? normalizeNid(article.doi) : null,
-        landingUrl: article.doi
-          ? absoluteUrl(nidPath(article.doi))
-          : null,
+        landingUrl: article.doi ? nidAbsoluteUrl(article.doi) : null,
       },
     });
   } catch (err) {

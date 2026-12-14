@@ -117,7 +117,7 @@ export async function GET(
     }
 
     if (type === "dois.xml" || type === "dois" || type === "nids.xml" || type === "nids") {
-      const { normalizeNid, nidPath } = await import("@/lib/doi");
+      const { nidAbsoluteUrl, normalizeNid } = await import("@/lib/doi");
       const articles = await prisma.publishedArticle.findMany({
         where: {
           isActive: true,
@@ -132,7 +132,7 @@ export async function GET(
           articles
             .filter((a) => a.doi && a.doi.trim())
             .map((a) => ({
-              loc: absoluteUrl(nidPath(normalizeNid(a.doi!))),
+              loc: nidAbsoluteUrl(normalizeNid(a.doi!)),
               lastmod: (a.updatedAt || a.publishedAt).toISOString(),
               priority: "0.85",
             })),

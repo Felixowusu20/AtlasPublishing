@@ -10,7 +10,12 @@ import {
   articleDownloadPath,
   isTypesetPdfUrl,
 } from "@/lib/submission-utils";
-import { doiToUrl, nidPath, normalizeDoi } from "@/lib/doi";
+import {
+  doiToUrl,
+  nidAbsoluteUrl,
+  nidPath,
+  normalizeDoi,
+} from "@/lib/doi";
 import { allocateNextAtlasDoi } from "@/lib/doi-db";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { validateScholarReadiness, issueKey } from "@/lib/seo/article-seo";
@@ -346,7 +351,7 @@ export async function POST(request: Request) {
 
     const base = getAppBaseUrl();
     const articleUrl = `${base}/articles/${result.slug}`;
-    const doiUrl = result.doi ? `${base}${nidPath(result.doi)}` : null;
+    const doiUrl = result.doi ? nidAbsoluteUrl(result.doi) : null;
     const pdfDownloadUrl = publishedPdfUrl
       ? `${base}${articleDownloadPath(result.slug)}`
       : null;

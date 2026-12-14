@@ -5,6 +5,8 @@
  * DB operations live in `@/lib/doi-db` so browser bundles never pull in `pg`.
  */
 
+import { getAppBaseUrlOptional } from "@/lib/app-url";
+
 export const DEFAULT_NID_PREFIX = "nid";
 
 /** @deprecated Use DEFAULT_NID_PREFIX — kept for older imports. */
@@ -114,6 +116,53 @@ export function nidPath(id: string): string {
   return tail ? `/nid/${tail}` : "/nid";
 }
 
+/** Optional dedicated resolver origin, e.g. `https://nid.nahda.aha` (serial-only paths). */
+export function nidResolverOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_NID_RESOLVER_ORIGIN?.trim();
+  if (!raw) return null;
+  return raw.replace(/\/$/, "");
+}
+
+export function nidResolverHostname(): string | null {
+  const origin = nidResolverOrigin();
+  if (!origin) return null;
+  try {
+    return new URL(origin).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** Cite and display without the publishing domain, e.g. `nid/njst.2026.0007`. */
+export function nidDisplayId(id: string): string {
+  const normalized = normalizeDoi(id);
+  if (!normalized || normalized === "pending") return "";
+  if (normalized.startsWith(`${DEFAULT_NID_PREFIX}/`)) return normalized;
+  const serial = publicationSerialKey(normalized);
+  return serial ? `${DEFAULT_NID_PREFIX}/${serial}` : normalized;
+}
+
+/**
+ * Link target for a NID: `https://nid.your.tld/njst.2026.0007` when configured,
+ * otherwise same-site `/nid/njst.2026.0007`.
+ */
+export function nidResolverUrl(id: string): string {
+  const serial =
+    nidPathSuffix(id) || publicationSerialKey(id) || normalizeDoi(id);
+  if (!serial) return nidPath(id);
+  const origin = nidResolverOrigin();
+  if (origin) return `${origin}/${serial}`;
+  return nidPath(id);
+}
+
+/** Absolute resolver URL (emails, meta, sitemaps). */
+export function nidAbsoluteUrl(id: string): string {
+  const resolved = nidResolverUrl(id);
+  if (/^https?:\/\//i.test(resolved)) return resolved;
+  const base = getAppBaseUrlOptional() || "http://localhost:3000";
+  return `${base.replace(/\/$/, "")}${resolved.startsWith("/") ? resolved : `/${resolved}`}`;
+}
+
 /** Alternate forms when resolving `/nid/tcsd…` or pasted `nid/tcsd…` to a catalogue row. */
 export function expandNidLookupCandidates(raw: string): string[] {
   const trimmed = raw.trim();
@@ -149,11 +198,11 @@ export function atlasDoiPath(doi: string): string {
   return nidPath(doi);
 }
 
-/** doi.org URL only for real Crossref DOIs; otherwise site NID path. */
+/** doi.org URL only for real Crossref DOIs; otherwise NID resolver URL. */
 export function doiToUrl(doi: string): string {
   const id = normalizeDoi(doi);
   if (isCrossrefDoi(id)) return `https://doi.org/${id}`;
-  return nidPath(id);
+  return nidAbsoluteUrl(id);
 }
 
 /** Human label for citations / UI. */
