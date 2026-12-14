@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
+        source: "/nid/10.58000/:path*",
+        destination: "/nid/:path*",
+        permanent: true,
+      },
+      {
         source:
           "/:code((?!admin|api|articles|journals|nid|news|login|register|dashboard|search|help|privacy|terms|pay|submissions|doi|robots\\.txt|sitemap\\.xml|icon)[a-z][a-z0-9_-]{0,20}\\.\\d{4}\\.\\d{4})",
         destination: "/nid/:code",

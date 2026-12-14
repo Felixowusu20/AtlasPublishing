@@ -52,7 +52,7 @@ export const journals: Journal[] = [
     shortTitle: "NJST",
     issn: "2456-1120",
     eIssn: "2456-1139",
-    doiPrefix: "10.58000/njst",
+    doiPrefix: "nid/njst",
     frequency: "Monthly",
     reviewType: "Double Blind",
     description:
@@ -76,7 +76,7 @@ export const journals: Journal[] = [
     shortTitle: "NJHBR",
     issn: "2789-4412",
     eIssn: "2789-4420",
-    doiPrefix: "10.58000/njhbr",
+    doiPrefix: "nid/njhbr",
     frequency: "Quarterly",
     reviewType: "Double Blind",
     description:
@@ -100,7 +100,7 @@ export const journals: Journal[] = [
     shortTitle: "NJAFS",
     issn: "2810-2201",
     eIssn: "2810-221X",
-    doiPrefix: "10.58000/njafs",
+    doiPrefix: "nid/njafs",
     frequency: "Quarterly",
     reviewType: "Double Blind",
     description:
@@ -123,7 +123,7 @@ export const journals: Journal[] = [
     shortTitle: "NJELD",
     issn: "2398-0044",
     eIssn: "2398-0052",
-    doiPrefix: "10.58000/njeld",
+    doiPrefix: "nid/njeld",
     frequency: "Continuous",
     reviewType: "Open Review",
     description:
@@ -146,7 +146,7 @@ export const journals: Journal[] = [
     shortTitle: "NJBEI",
     issn: "2822-1104",
     eIssn: "2822-1112",
-    doiPrefix: "10.58000/njbei",
+    doiPrefix: "nid/njbei",
     frequency: "Bimonthly",
     reviewType: "Double Blind",
     description:
@@ -170,7 +170,7 @@ export const journals: Journal[] = [
     shortTitle: "NJSSH",
     issn: "2831-4408",
     eIssn: "2831-4416",
-    doiPrefix: "10.58000/njssh",
+    doiPrefix: "nid/njssh",
     frequency: "Quarterly",
     reviewType: "Double Blind",
     description:
@@ -193,7 +193,7 @@ export const journals: Journal[] = [
     shortTitle: "NJIR",
     issn: "2610-8893",
     eIssn: "2610-8907",
-    doiPrefix: "10.58000/njir",
+    doiPrefix: "nid/njir",
     frequency: "Continuous",
     reviewType: "Double Blind",
     description:
@@ -573,7 +573,7 @@ export const publishedArticles: PublishedArticle[] = [
   {
     id: "pa-001",
     slug: "open-datasets-african-urban-mobility",
-    doi: "10.58000/ajs.2026.0911",
+    doi: "nid/ajs.2026.0911",
     title: "Open Datasets for African Urban Mobility Research: A Review",
     authors: ["Amara Okonkwo", "Lena Hartmann"],
     affiliations: ["University of Lagos, Nigeria", "ETH Zurich, Switzerland"],
@@ -621,7 +621,7 @@ export const publishedArticles: PublishedArticle[] = [
   {
     id: "pa-002",
     slug: "community-health-worker-retention",
-    doi: "10.58000/ahsr.2025.044",
+    doi: "nid/ahsr.2025.044",
     title: "Community Health Worker Retention Strategies in Sub-Saharan Africa",
     authors: ["Fatima Diallo", "Samuel Boateng", "Grace Njoroge"],
     affiliations: [
@@ -669,7 +669,7 @@ export const publishedArticles: PublishedArticle[] = [
   {
     id: "pa-003",
     slug: "sparse-tensor-climate-assimilation",
-    doi: "10.58000/jcm.2026.018",
+    doi: "nid/jcm.2026.018",
     title: "Sparse Tensor Factorization for Multi-Sensor Climate Assimilation",
     authors: ["Chen Wei", "Sofia Almeida"],
     affiliations: ["Tsinghua University, China", "IST Lisbon, Portugal"],
@@ -709,7 +709,7 @@ export const publishedArticles: PublishedArticle[] = [
   {
     id: "pa-004",
     slug: "blended-learning-stem-outcomes",
-    doi: "10.58000/es.2026.007",
+    doi: "nid/es.2026.007",
     title: "Blended Learning Outcomes in First-Year STEM Courses",
     authors: ["Priya Natarajan", "Omar Hassan"],
     affiliations: ["University of Toronto, Canada", "American University in Cairo, Egypt"],
@@ -749,7 +749,7 @@ export const publishedArticles: PublishedArticle[] = [
   {
     id: "pa-005",
     slug: "malaria-imaging-benchmarks",
-    doi: "10.58000/ajs.2026.0102",
+    doi: "nid/ajs.2026.0102",
     title: "Benchmarking Lightweight CNNs for Field Malaria Microscopy",
     authors: ["James Adeyemi", "Amara Okonkwo"],
     affiliations: ["University of Lagos, Nigeria"],
@@ -846,7 +846,7 @@ export const notifications = [
   {
     id: "n-3",
     title: "Article published",
-    body: "Your review article is live: DOI 10.58000/ajs.2026.0911.",
+    body: "Your review article is live: NID nid/ajs.2026.0911.",
     time: "2 weeks ago",
     unread: false,
   },

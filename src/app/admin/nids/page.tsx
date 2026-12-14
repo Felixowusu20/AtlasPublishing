@@ -37,6 +37,7 @@ export default function NidRegistryPage() {
   });
   const [records, setRecords] = useState<NidRecord[]>([]);
   const [missingCount, setMissingCount] = useState(0);
+  const [legacyCount, setLegacyCount] = useState(0);
   const [assignedCount, setAssignedCount] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "assigned" | "missing">("all");
@@ -64,6 +65,7 @@ export default function NidRegistryPage() {
     });
     setRecords(data.records ?? []);
     setMissingCount(data.missingCount ?? 0);
+    setLegacyCount(data.legacyCount ?? 0);
     setAssignedCount(data.assignedCount ?? 0);
   }
 
@@ -113,6 +115,37 @@ export default function NidRegistryPage() {
       setError(err instanceof Error ? err.message : "Failed");
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function migrateLegacy() {
+    if (!isSuper) return;
+    if (
+      !confirm(
+        `Rewrite ${legacyCount} retired 10.58000 identifier(s) in the database to nid/…? This updates published articles and journal prefixes.`,
+      )
+    ) {
+      return;
+    }
+    setLoading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await fetch("/api/admin/nids", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "migrate-legacy" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed");
+      setSuccess(
+        `Migrated ${data.articles ?? 0} article NID(s) and ${data.journals ?? 0} journal prefix(es) to nid/….`,
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -298,6 +331,16 @@ export default function NidRegistryPage() {
               {loading
                 ? "Assigning…"
                 : `Assign missing NIDs (${missingCount})`}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={loading || legacyCount === 0}
+              onClick={() => void migrateLegacy()}
+            >
+              {loading
+                ? "Migrating…"
+                : `Retire 10.58000 → nid (${legacyCount})`}
             </button>
           </div>
         </form>
