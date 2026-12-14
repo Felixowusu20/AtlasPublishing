@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { nidPath } from "@/lib/doi";
 
 type Props = {
   params: Promise<{ path: string[] }>;
@@ -12,7 +13,7 @@ export default async function LegacyDoiRedirect({
 }: Props) {
   const { path } = await params;
   const { download } = await searchParams;
-  const joined = path.map(encodeURIComponent).join("/");
+  const joined = path.map((p) => decodeURIComponent(p)).join("/");
   const qs = download === "1" ? "?download=1" : "";
-  redirect(`/nid/${joined}${qs}`);
+  redirect(`${nidPath(joined)}${qs}`);
 }

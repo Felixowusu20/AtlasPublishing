@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import {
   DEFAULT_NID_PREFIX,
+  expandNidLookupCandidates,
   formatNid,
   journalDoiCode,
   normalizeDoi,
@@ -90,8 +91,9 @@ export const allocateNextNid = allocateNextAtlasDoi;
 
 /** Resolve an NID/DOI string to a published article, if any. */
 export async function findArticleByDoi(db: DbClient, rawDoi: string) {
+  const lookupKeys = expandNidLookupCandidates(rawDoi);
   const doi = normalizeDoi(rawDoi);
-  if (!doi) return null;
+  if (!doi && !lookupKeys.length) return null;
 
   const select = {
     id: true,
@@ -125,14 +127,20 @@ export async function findArticleByDoi(db: DbClient, rawDoi: string) {
     },
   } as const;
 
+  const orEquals = lookupKeys.flatMap((key) => [
+    { doi: { equals: key, mode: "insensitive" as const } },
+  ]);
+  if (rawDoi.trim()) {
+    orEquals.push({
+      doi: { equals: rawDoi.trim(), mode: "insensitive" as const },
+    });
+  }
+
   const exact = await db.publishedArticle.findFirst({
     where: {
       isActive: true,
       deletedAt: null,
-      OR: [
-        { doi: { equals: doi, mode: "insensitive" } },
-        { doi: { equals: rawDoi.trim(), mode: "insensitive" } },
-      ],
+      OR: orEquals.length ? orEquals : [{ doi: { equals: doi, mode: "insensitive" } }],
     },
     select,
   });
@@ -157,7 +165,12 @@ export async function findArticleByDoi(db: DbClient, rawDoi: string) {
   });
 
   const match =
-    candidates.find((row) => row.doi && normalizeDoi(row.doi) === doi) ?? null;
+    candidates.find(
+      (row) =>
+        row.doi &&
+        (normalizeDoi(row.doi) === doi ||
+          lookupKeys.includes(normalizeDoi(row.doi))),
+    ) ?? null;
   if (!match) return null;
   return {
     ...match,

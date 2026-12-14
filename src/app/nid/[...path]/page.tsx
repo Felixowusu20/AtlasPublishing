@@ -71,11 +71,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * Hosted Nahda Identifier (NID) record.
- * /nid/nid/ajs.2026.0001 → article / PDF
+ * /nid/tcsd.2026.0006 → PDF (stored id `nid/tcsd.2026.0006`)
  */
 export default async function NidRecordPage({ params, searchParams }: Props) {
   const { path } = await params;
   const { download } = await searchParams;
+
+  if (path[0]?.toLowerCase() === "nid" && path.length > 1) {
+    const qs = download === "1" ? "?download=1" : "";
+    redirect(
+      `/nid/${path
+        .slice(1)
+        .map((p) => encodeURIComponent(p))
+        .join("/")}${qs}`,
+    );
+  }
+
   const raw = decodeURIComponent(path.join("/"));
   const nid = normalizeNid(raw);
 

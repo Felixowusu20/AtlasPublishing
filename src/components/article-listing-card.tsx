@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArticleMetrics } from "@/components/article-metrics";
 import { authorDisplayName } from "@/lib/orcid";
 import { articleViewPath } from "@/lib/submission-utils";
+import { nidPath } from "@/lib/doi";
 import { htmlToPlainText } from "@/lib/import-manuscript";
 
 export type ArticleCardData = {
@@ -126,7 +127,7 @@ export function ArticleListingCard({
           <div className="flex min-w-0 flex-col gap-1.5 text-xs text-[var(--muted)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1 sm:text-[13px]">
             {doi ? (
               <Link
-                href={`/nid/${doi}`}
+                href={nidPath(doi)}
                 target="_blank"
                 rel="noreferrer"
                 className="min-w-0 max-w-full break-all font-semibold text-[var(--accent)] hover:underline"

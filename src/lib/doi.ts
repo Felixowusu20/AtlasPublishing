@@ -52,9 +52,39 @@ export function isValidDoiShape(input: string): boolean {
   return isValidNidShape(input);
 }
 
-/** Public Nahda NID path. */
+/** Stored NID `nid/ajs.2026.0001` → URL suffix `ajs.2026.0001` (route is already `/nid/`). */
+export function nidPathSuffix(id: string): string {
+  return normalizeDoi(id).replace(/^nid\//i, "");
+}
+
+/** Public Nahda NID path, e.g. `/nid/tcsd.2026.0006` for identifier `nid/tcsd.2026.0006`. */
 export function nidPath(id: string): string {
-  return `/nid/${normalizeDoi(id)}`;
+  const tail = nidPathSuffix(id);
+  return tail ? `/nid/${tail}` : "/nid";
+}
+
+/** Alternate forms when resolving `/nid/tcsd…` or pasted `nid/tcsd…` to a catalogue row. */
+export function expandNidLookupCandidates(raw: string): string[] {
+  const trimmed = raw.trim();
+  const normalized = normalizeDoi(trimmed);
+  if (!normalized) return [];
+
+  const keys = new Set<string>();
+  keys.add(normalized);
+  keys.add(trimmed.toLowerCase());
+
+  const withoutPrefix = normalized.replace(/^nid\//i, "");
+  if (withoutPrefix && withoutPrefix !== normalized) {
+    keys.add(withoutPrefix);
+  }
+  if (withoutPrefix && !normalized.startsWith(`${DEFAULT_NID_PREFIX}/`)) {
+    keys.add(`${DEFAULT_NID_PREFIX}/${withoutPrefix}`);
+  }
+  if (!normalized.includes("/") && normalized.length > 3) {
+    keys.add(`${DEFAULT_NID_PREFIX}/${normalized}`);
+  }
+
+  return [...keys].map((k) => normalizeDoi(k)).filter(Boolean);
 }
 
 /** @deprecated Use nidPath */

@@ -25,6 +25,7 @@ import {
   normalizeOrcid,
   parseAuthorOrcid,
 } from "@/lib/orcid";
+import { nidPath } from "@/lib/doi";
 import { htmlToPlainText } from "@/lib/import-manuscript";
 import { slugify } from "@/lib/submission-utils";
 import {
@@ -1979,7 +1980,7 @@ export default function PublishedArticlesPage() {
                                 {" "}
                                 ·{" "}
                                 <code className="rounded bg-[var(--surface)] px-1">
-                                  /nid/{form.doi}
+                                  {nidPath(form.doi)}
                                 </code>
                               </>
                             ) : null}

@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: "/nid/nid/:path*",
+        destination: "/nid/:path*",
+        permanent: true,
+      },
+    ];
+  },
   // Avoid streaming-metadata hydration mismatches in browsers
   // (MetadataWrapper <div hidden> vs whitespace).
   htmlLimitedBots: /.*/,
