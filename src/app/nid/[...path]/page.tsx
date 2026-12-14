@@ -18,7 +18,7 @@ import { CiteActions } from "@/components/cite-actions";
 
 type Props = {
   params: Promise<{ path: string[] }>;
-  searchParams: Promise<{ download?: string }>;
+  searchParams: Promise<{ download?: string; record?: string }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -75,7 +75,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function NidRecordPage({ params, searchParams }: Props) {
   const { path } = await params;
-  const { download } = await searchParams;
+  const { download, record } = await searchParams;
 
   if (path[0]?.toLowerCase() === "nid" && path.length > 1) {
     const qs = download === "1" ? "?download=1" : "";
@@ -101,7 +101,7 @@ export default async function NidRecordPage({ params, searchParams }: Props) {
     return <NidNotFound nid={nid || raw} />;
   }
 
-  if (article.manuscriptUrl) {
+  if (record !== "1") {
     redirect(
       download === "1"
         ? articleDownloadPath(article.slug)
