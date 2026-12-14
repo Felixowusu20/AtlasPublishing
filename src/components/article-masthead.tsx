@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArticleMetricsPanel } from "@/components/article-metrics";
 import { AuthorOrcidLine } from "@/components/orcid-id";
-import { nidPath, normalizeDoi } from "@/lib/doi";
+import { nidResolverUrl, normalizeDoi } from "@/lib/doi";
 import { displayIssn } from "@/lib/issn";
 import { authorDisplayName } from "@/lib/orcid";
 
@@ -60,7 +60,7 @@ function NahdaMark() {
 
 function doiLink(doi: string) {
   if (!doi || doi === "Pending") return null;
-  return nidPath(normalizeDoi(doi));
+  return nidResolverUrl(normalizeDoi(doi));
 }
 
 function typeBadgeLabel(articleType: string) {

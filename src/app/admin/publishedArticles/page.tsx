@@ -847,8 +847,8 @@ export default function PublishedArticlesPage() {
 
     setSuccess(
       data.emailSent
-        ? `Published${data.doi ? ` with NID ${data.doi}` : ""}. The ${mode === "uploaded" ? "uploaded Print PDF" : "generated Nahda PDF"} is bound to the article page. Congratulations email sent to ${selected.author.email}.`
-        : `Published at ${data.articleUrl}${data.doi ? ` · NID ${data.doi}` : ""}. Email was not sent — check SMTP settings.`,
+        ? `Published${data.doi ? ` with ${data.doi}` : ""}. The ${mode === "uploaded" ? "uploaded Print PDF" : "generated Nahda PDF"} is bound to the article page. Congratulations email sent to ${selected.author.email}.`
+        : `Published at ${data.articleUrl}${data.doi ? ` · ${data.doi}` : ""}. Email was not sent — check SMTP settings.`,
     );
     setSelectedId(null);
     setForm(emptyForm());

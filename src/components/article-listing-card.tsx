@@ -133,7 +133,7 @@ export function ArticleListingCard({
                 className="min-w-0 max-w-full break-all font-semibold text-[var(--accent)] hover:underline"
                 title="Open the Nahda Identifier record"
               >
-                NID {doi}
+                {doi}
               </Link>
             ) : (
               <span>NID pending</span>

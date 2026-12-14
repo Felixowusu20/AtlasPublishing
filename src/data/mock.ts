@@ -846,7 +846,7 @@ export const notifications = [
   {
     id: "n-3",
     title: "Article published",
-    body: "Your review article is live: NID nid/ajs.2026.0911.",
+    body: "Your review article is live: nid/ajs.2026.0911.",
     time: "2 weeks ago",
     unread: false,
   },

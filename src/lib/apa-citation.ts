@@ -1,6 +1,5 @@
 import { authorDisplayName } from "@/lib/orcid";
-import { doiToUrl, isCrossrefDoi, nidPath, normalizeDoi } from "@/lib/doi";
-import { absoluteUrl } from "@/lib/seo/scholar";
+import { doiToUrl, isCrossrefDoi, nidDisplayId, normalizeDoi } from "@/lib/doi";
 
 export type ApaCitationInput = {
   authors: string[];
@@ -164,7 +163,7 @@ export function buildApaCitation(input: ApaCitationInput): ApaCitationParts {
   const doiUrl = doi
     ? isCrossrefDoi(doi)
       ? doiToUrl(doi)
-      : absoluteUrl(nidPath(doi))
+      : nidDisplayId(doi)
     : null;
 
   const locator = sourceLocator(volume ?? "", issue ?? "", pages ?? "");

@@ -4,6 +4,8 @@ import {
   deprecatedHouseIdentifierToNid,
   expandNidLookupCandidates,
   isCrossrefDoi,
+  nidDisplayId,
+  nidResolverUrl,
   normalizeDoi,
   nidPath,
   nidPathSuffix,
@@ -31,6 +33,25 @@ test("normalizeDoi rewrites retired 10.58000 house ids to nid", () => {
     "nid/ajs.2026.0911",
   );
   assert.equal(nidPath("10.58000/ajs.2026.0911"), "/nid/ajs.2026.0911");
+});
+
+test("nidDisplayId omits publishing domain", () => {
+  assert.equal(nidDisplayId("nid/njst.2026.0007"), "nid/njst.2026.0007");
+  assert.equal(nidDisplayId("njst.2026.0007"), "nid/njst.2026.0007");
+});
+
+test("nidResolverUrl uses dedicated origin when configured", () => {
+  const prev = process.env.NEXT_PUBLIC_NID_RESOLVER_ORIGIN;
+  process.env.NEXT_PUBLIC_NID_RESOLVER_ORIGIN = "https://nid.nahda.aha";
+  try {
+    assert.equal(
+      nidResolverUrl("nid/njst.2026.0007"),
+      "https://nid.nahda.aha/njst.2026.0007",
+    );
+  } finally {
+    if (prev === undefined) delete process.env.NEXT_PUBLIC_NID_RESOLVER_ORIGIN;
+    else process.env.NEXT_PUBLIC_NID_RESOLVER_ORIGIN = prev;
+  }
 });
 
 test("house identifiers are never sent to doi.org", () => {

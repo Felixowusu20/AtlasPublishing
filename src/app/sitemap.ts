@@ -88,11 +88,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.9,
   }));
 
-  const { nidPath, normalizeNid } = await import("@/lib/doi");
+  const { nidAbsoluteUrl, normalizeNid } = await import("@/lib/doi");
   const doiEntries: MetadataRoute.Sitemap = articles
     .filter((a) => a.doi)
     .map((a) => ({
-      url: absoluteUrl(nidPath(normalizeNid(a.doi!))),
+      url: nidAbsoluteUrl(normalizeNid(a.doi!)),
       lastModified: a.updatedAt || a.publishedAt,
       changeFrequency: "monthly" as const,
       priority: 0.85,

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { getAppBaseUrlOptional } from "@/lib/app-url";
 import {
-  nidPath,
   isCrossrefDoi,
+  nidAbsoluteUrl,
+  nidPath,
   normalizeDoi,
 } from "@/lib/doi";
 import { authorDisplayName } from "@/lib/orcid";
@@ -127,7 +128,7 @@ export function buildArticleMetadata(article: ScholarArticleInput): Metadata {
     } else {
       other["DC.identifier"] = `nid:${doi}`;
     }
-    other["DC.relation.ispartof"] = absoluteUrl(nidPath(doi));
+    other["DC.relation.ispartof"] = nidAbsoluteUrl(doi);
   }
   const issns = [article.journal.issn, article.journal.eIssn].filter(
     (v): v is string => Boolean(v),
@@ -229,5 +230,5 @@ export function buildJournalMetadata(input: {
 }
 
 export function doiLandingUrl(doi: string) {
-  return absoluteUrl(nidPath(doi));
+  return nidAbsoluteUrl(doi);
 }
