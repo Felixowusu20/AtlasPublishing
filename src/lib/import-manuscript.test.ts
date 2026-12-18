@@ -56,6 +56,20 @@ test("does not treat narrative “Table 1 compares…” lines as table captions
   );
 });
 
+test("normalizeMammothTables splits header rows from body rows", () => {
+  const html = sanitizeManuscriptHtml(`
+    <table>
+      <thead>
+        <tr><th>A</th><th>B</th></tr>
+        <tr><th>1</th><th>2</th></tr>
+      </thead>
+    </table>
+  `);
+  assert.match(html, /<thead>[\s\S]*<th>A<\/th>/);
+  assert.match(html, /<tbody>[\s\S]*<td>1<\/td>/);
+  assert.doesNotMatch(html, /<tbody>[\s\S]*<th>1<\/th>/);
+});
+
 test("docx import keeps caption placeholders without embedding images", () => {
   const sanitized = sanitizeManuscriptHtml(`
     <p>1. Introduction</p>

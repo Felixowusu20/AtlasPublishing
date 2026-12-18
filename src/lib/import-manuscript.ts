@@ -199,6 +199,7 @@ export function sanitizeManuscriptHtml(html: string): string {
   });
 
   s = s.replace(/<div class="nahda-table-wrap">([\s\S]*?)<\/div>/gi, "$1");
+  s = normalizeMammothTables(s);
   s = s.replace(
     /<table\b[\s\S]*?<\/table>/gi,
     (table) => `<div class="nahda-table-wrap">${table}</div>`,
@@ -206,6 +207,31 @@ export function sanitizeManuscriptHtml(html: string): string {
   s = bindTableCaptions(s);
 
   return s.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * Mammoth often emits every row as `<thead><th>…</th></thead>` with no `<tbody>`.
+ * That breaks template layout (all cells styled as headers). Keep row 1 as header.
+ */
+function normalizeMammothTables(html: string): string {
+  return html.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (full, inner) => {
+    if (/<tbody\b/i.test(inner)) return full;
+    const thead = inner.match(/<thead\b[^>]*>([\s\S]*?)<\/thead>/i);
+    if (!thead) return full;
+    const rows = [...thead[1].matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)].map(
+      (m) => m[0],
+    );
+    if (rows.length <= 1) return full;
+    const headerRow = rows[0];
+    const bodyRows = rows
+      .slice(1)
+      .map((row) =>
+        row.replace(/<th\b/gi, "<td").replace(/<\/th>/gi, "</td>"),
+      )
+      .join("");
+    const open = full.match(/^<table\b[^>]*>/i)?.[0] ?? "<table>";
+    return `${open}<thead>${headerRow}</thead><tbody>${bodyRows}</tbody></table>`;
+  });
 }
 
 function looksLikeFigureCaption(text: string): RegExpMatchArray | null {
